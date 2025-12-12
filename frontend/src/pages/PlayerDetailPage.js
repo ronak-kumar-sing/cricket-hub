@@ -186,6 +186,55 @@ export default function PlayerDetailPage() {
                 <div className="text-sm text-muted-foreground">Catches</div>
               </div>
             </div>
+
+            {/* AI Prediction Button */}
+            <div className="mt-6 pt-4 border-t border-border/50">
+              <Button 
+                onClick={fetchAIPrediction}
+                disabled={loadingPrediction}
+                className="w-full"
+                variant="outline"
+                data-testid="ai-predict-btn"
+              >
+                {loadingPrediction ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Generating Prediction...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4 mr-2" />
+                    Get AI Performance Prediction
+                  </>
+                )}
+              </Button>
+              
+              {prediction && (
+                <Card className="mt-4 bg-gradient-to-r from-primary/10 to-secondary/10 border-primary/30">
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-primary" />
+                      AI Performance Prediction
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-sm whitespace-pre-wrap">{prediction.prediction_text}</p>
+                    {prediction.predicted_runs && (
+                      <div className="mt-3 flex gap-4 text-sm">
+                        <Badge variant="secondary">
+                          Predicted Runs: ~{prediction.predicted_runs}
+                        </Badge>
+                        {prediction.predicted_wickets && (
+                          <Badge variant="secondary">
+                            Predicted Wickets: ~{prediction.predicted_wickets}
+                          </Badge>
+                        )}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
+            </div>
           </CardContent>
         </Card>
 
