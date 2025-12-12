@@ -28,6 +28,8 @@ export default function PlayerDetailPage() {
   const [player, setPlayer] = useState(null);
   const [team, setTeam] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [prediction, setPrediction] = useState(null);
+  const [loadingPrediction, setLoadingPrediction] = useState(false);
 
   useEffect(() => {
     fetchPlayerData();
