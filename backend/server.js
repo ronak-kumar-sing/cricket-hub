@@ -9,7 +9,7 @@ const axios = require('axios');
 const { v4: uuidv4 } = require('uuid');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 
-const { User, Session, Team, Player, Match, ChatMessage, Prediction } = require('./models');
+const { User, Session, Team, Player, Tournament, TournamentMatch, ChatMessage, Prediction } = require('./models');
 const { authenticate, requireAdmin, requireManagerOrAdmin, generateToken } = require('./middleware');
 
 const app = express();
@@ -25,10 +25,7 @@ const io = new Server(server, {
 });
 
 // Middleware
-app.use(cors({
-  origin: '*',
-  credentials: true
-}));
+app.use(cors({ origin: '*', credentials: true }));
 app.use(express.json());
 
 // Cookie parser middleware
@@ -59,7 +56,8 @@ if (process.env.GEMINI_API_KEY) {
 }
 
 // ==================== SOCKET.IO HANDLERS ====================
-const activeUsers = new Map(); // matchId -> Set of users
+const activeUsers = new Map();
+const liveScoreViewers = new Map();
 
 io.on('connection', (socket) => {
   console.log('User connected:', socket.id);
@@ -75,16 +73,26 @@ io.on('connection', (socket) => {
     }
     activeUsers.get(match_id).add(user?.name || 'Anonymous');
     
-    // Send recent messages
     const recentMessages = await ChatMessage.find({ match_id })
       .sort({ created_at: -1 })
       .limit(50)
       .select('-_id -__v');
     
     socket.emit('recent_messages', recentMessages.reverse());
-    
-    // Broadcast viewer count
     io.to(`match_${match_id}`).emit('viewer_count', activeUsers.get(match_id).size);
+  });
+  
+  // Join tournament room for live updates
+  socket.on('join_tournament', ({ tournament_id, user }) => {
+    socket.join(`tournament_${tournament_id}`);
+    socket.tournamentId = tournament_id;
+    
+    if (!liveScoreViewers.has(tournament_id)) {
+      liveScoreViewers.set(tournament_id, new Set());
+    }
+    liveScoreViewers.get(tournament_id).add(socket.id);
+    
+    io.to(`tournament_${tournament_id}`).emit('tournament_viewer_count', liveScoreViewers.get(tournament_id).size);
   });
   
   // Send chat message
@@ -116,7 +124,7 @@ io.on('connection', (socket) => {
     }
   });
   
-  // Leave match room
+  // Leave rooms
   socket.on('leave_match', ({ match_id }) => {
     socket.leave(`match_${match_id}`);
     if (activeUsers.has(match_id) && socket.user) {
@@ -125,38 +133,58 @@ io.on('connection', (socket) => {
     }
   });
   
+  socket.on('leave_tournament', ({ tournament_id }) => {
+    socket.leave(`tournament_${tournament_id}`);
+    if (liveScoreViewers.has(tournament_id)) {
+      liveScoreViewers.get(tournament_id).delete(socket.id);
+      io.to(`tournament_${tournament_id}`).emit('tournament_viewer_count', liveScoreViewers.get(tournament_id).size);
+    }
+  });
+  
   socket.on('disconnect', () => {
     if (socket.matchId && activeUsers.has(socket.matchId) && socket.user) {
       activeUsers.get(socket.matchId).delete(socket.user.name);
       io.to(`match_${socket.matchId}`).emit('viewer_count', activeUsers.get(socket.matchId).size);
     }
+    if (socket.tournamentId && liveScoreViewers.has(socket.tournamentId)) {
+      liveScoreViewers.get(socket.tournamentId).delete(socket.id);
+      io.to(`tournament_${socket.tournamentId}`).emit('tournament_viewer_count', liveScoreViewers.get(socket.tournamentId).size);
+    }
     console.log('User disconnected:', socket.id);
   });
 });
 
-// Function to broadcast score updates
-const broadcastScoreUpdate = (matchId, matchData) => {
+// Broadcast functions
+const broadcastScoreUpdate = (matchId, tournamentId, matchData) => {
   io.to(`match_${matchId}`).emit('score_update', matchData);
+  if (tournamentId) {
+    io.to(`tournament_${tournamentId}`).emit('match_update', matchData);
+  }
+};
+
+const broadcastTournamentUpdate = (tournamentId, data) => {
+  io.to(`tournament_${tournamentId}`).emit('tournament_update', data);
 };
 
 // ==================== API ROUTES ====================
 
-// Root endpoint
 app.get('/api/', (req, res) => {
-  res.json({ message: 'Cricket League Management System API', version: '1.0.0' });
+  res.json({ message: 'Cricket League Management System API', version: '2.0.0' });
 });
 
-// Health check
 app.get('/api/health', (req, res) => {
   res.json({ status: 'healthy', timestamp: new Date().toISOString() });
 });
 
 // ==================== AUTH ROUTES ====================
 
-// Register
 app.post('/api/auth/register', async (req, res) => {
   try {
     const { email, password, name, role = 'spectator' } = req.body;
+    
+    // Only allow admin, manager, spectator roles
+    const validRoles = ['admin', 'manager', 'spectator'];
+    const userRole = validRoles.includes(role) ? role : 'spectator';
     
     const existing = await User.findOne({ email });
     if (existing) {
@@ -171,26 +199,17 @@ app.post('/api/auth/register', async (req, res) => {
       email,
       name,
       password_hash,
-      role,
+      role: userRole,
       created_at: new Date()
     });
     
     await user.save();
-    
     const token = generateToken(user);
     
     res.json({
       access_token: token,
       token_type: 'bearer',
-      user: {
-        user_id,
-        email,
-        name,
-        role,
-        picture: null,
-        team_id: null,
-        player_id: null
-      }
+      user: { user_id, email, name, role: userRole, picture: null, team_id: null }
     });
   } catch (error) {
     console.error('Register error:', error);
@@ -198,7 +217,6 @@ app.post('/api/auth/register', async (req, res) => {
   }
 });
 
-// Login
 app.post('/api/auth/login', async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -224,8 +242,7 @@ app.post('/api/auth/login', async (req, res) => {
         name: user.name,
         role: user.role,
         picture: user.picture,
-        team_id: user.team_id,
-        player_id: user.player_id
+        team_id: user.team_id
       }
     });
   } catch (error) {
@@ -234,7 +251,6 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
-// OAuth Session
 app.post('/api/auth/session', async (req, res) => {
   try {
     const { session_id } = req.body;
@@ -290,8 +306,7 @@ app.post('/api/auth/session', async (req, res) => {
         name: user.name,
         role: user.role,
         picture: user.picture,
-        team_id: user.team_id,
-        player_id: user.player_id
+        team_id: user.team_id
       }
     });
   } catch (error) {
@@ -300,7 +315,6 @@ app.post('/api/auth/session', async (req, res) => {
   }
 });
 
-// Get current user
 app.get('/api/auth/me', authenticate, (req, res) => {
   res.json({
     user_id: req.user.user_id,
@@ -308,12 +322,10 @@ app.get('/api/auth/me', authenticate, (req, res) => {
     name: req.user.name,
     role: req.user.role,
     picture: req.user.picture,
-    team_id: req.user.team_id,
-    player_id: req.user.player_id
+    team_id: req.user.team_id
   });
 });
 
-// Logout
 app.post('/api/auth/logout', async (req, res) => {
   const session_token = req.cookies?.session_token;
   if (session_token) {
@@ -337,21 +349,20 @@ app.get('/api/teams', async (req, res) => {
 app.get('/api/teams/:teamId', async (req, res) => {
   try {
     const team = await Team.findOne({ team_id: req.params.teamId }).select('-_id -__v');
-    if (!team) {
-      return res.status(404).json({ detail: 'Team not found' });
-    }
+    if (!team) return res.status(404).json({ detail: 'Team not found' });
     res.json(team);
   } catch (error) {
     res.status(500).json({ detail: 'Failed to fetch team' });
   }
 });
 
-app.post('/api/teams', authenticate, requireAdmin, async (req, res) => {
+app.post('/api/teams', authenticate, requireManagerOrAdmin, async (req, res) => {
   try {
     const team_id = `team_${uuidv4().slice(0, 8)}`;
     const team = new Team({
       team_id,
       ...req.body,
+      manager_id: req.user.user_id,
       created_at: new Date()
     });
     await team.save();
@@ -363,31 +374,36 @@ app.post('/api/teams', authenticate, requireAdmin, async (req, res) => {
 
 app.put('/api/teams/:teamId', authenticate, requireManagerOrAdmin, async (req, res) => {
   try {
-    if (req.user.role === 'manager' && req.user.team_id !== req.params.teamId) {
+    const team = await Team.findOne({ team_id: req.params.teamId });
+    if (!team) return res.status(404).json({ detail: 'Team not found' });
+    
+    if (req.user.role === 'manager' && team.manager_id !== req.user.user_id) {
       return res.status(403).json({ detail: 'Can only update your own team' });
     }
     
-    const team = await Team.findOneAndUpdate(
+    const updated = await Team.findOneAndUpdate(
       { team_id: req.params.teamId },
       { $set: req.body },
       { new: true }
     ).select('-_id -__v');
     
-    if (!team) {
-      return res.status(404).json({ detail: 'Team not found' });
-    }
-    res.json(team);
+    res.json(updated);
   } catch (error) {
     res.status(500).json({ detail: 'Failed to update team' });
   }
 });
 
-app.delete('/api/teams/:teamId', authenticate, requireAdmin, async (req, res) => {
+app.delete('/api/teams/:teamId', authenticate, requireManagerOrAdmin, async (req, res) => {
   try {
-    const result = await Team.deleteOne({ team_id: req.params.teamId });
-    if (result.deletedCount === 0) {
-      return res.status(404).json({ detail: 'Team not found' });
+    const team = await Team.findOne({ team_id: req.params.teamId });
+    if (!team) return res.status(404).json({ detail: 'Team not found' });
+    
+    if (req.user.role === 'manager' && team.manager_id !== req.user.user_id) {
+      return res.status(403).json({ detail: 'Can only delete your own team' });
     }
+    
+    await Team.deleteOne({ team_id: req.params.teamId });
+    await Player.deleteMany({ team_id: req.params.teamId });
     res.json({ message: 'Team deleted successfully' });
   } catch (error) {
     res.status(500).json({ detail: 'Failed to delete team' });
@@ -418,9 +434,7 @@ app.get('/api/players', async (req, res) => {
 app.get('/api/players/:playerId', async (req, res) => {
   try {
     const player = await Player.findOne({ player_id: req.params.playerId }).select('-_id -__v');
-    if (!player) {
-      return res.status(404).json({ detail: 'Player not found' });
-    }
+    if (!player) return res.status(404).json({ detail: 'Player not found' });
     res.json(player);
   } catch (error) {
     res.status(500).json({ detail: 'Failed to fetch player' });
@@ -430,11 +444,9 @@ app.get('/api/players/:playerId', async (req, res) => {
 app.post('/api/players', authenticate, requireManagerOrAdmin, async (req, res) => {
   try {
     const team = await Team.findOne({ team_id: req.body.team_id });
-    if (!team) {
-      return res.status(404).json({ detail: 'Team not found' });
-    }
+    if (!team) return res.status(404).json({ detail: 'Team not found' });
     
-    if (req.user.role === 'manager' && req.user.team_id !== req.body.team_id) {
+    if (req.user.role === 'manager' && team.manager_id !== req.user.user_id) {
       return res.status(403).json({ detail: 'Can only add players to your own team' });
     }
     
@@ -454,11 +466,10 @@ app.post('/api/players', authenticate, requireManagerOrAdmin, async (req, res) =
 app.put('/api/players/:playerId', authenticate, requireManagerOrAdmin, async (req, res) => {
   try {
     const player = await Player.findOne({ player_id: req.params.playerId });
-    if (!player) {
-      return res.status(404).json({ detail: 'Player not found' });
-    }
+    if (!player) return res.status(404).json({ detail: 'Player not found' });
     
-    if (req.user.role === 'manager' && req.user.team_id !== player.team_id) {
+    const team = await Team.findOne({ team_id: player.team_id });
+    if (req.user.role === 'manager' && team?.manager_id !== req.user.user_id) {
       return res.status(403).json({ detail: 'Can only update players in your own team' });
     }
     
@@ -477,11 +488,10 @@ app.put('/api/players/:playerId', authenticate, requireManagerOrAdmin, async (re
 app.delete('/api/players/:playerId', authenticate, requireManagerOrAdmin, async (req, res) => {
   try {
     const player = await Player.findOne({ player_id: req.params.playerId });
-    if (!player) {
-      return res.status(404).json({ detail: 'Player not found' });
-    }
+    if (!player) return res.status(404).json({ detail: 'Player not found' });
     
-    if (req.user.role === 'manager' && req.user.team_id !== player.team_id) {
+    const team = await Team.findOne({ team_id: player.team_id });
+    if (req.user.role === 'manager' && team?.manager_id !== req.user.user_id) {
       return res.status(403).json({ detail: 'Can only delete players from your own team' });
     }
     
@@ -492,93 +502,287 @@ app.delete('/api/players/:playerId', authenticate, requireManagerOrAdmin, async 
   }
 });
 
-// ==================== MATCHES ROUTES ====================
+// ==================== TOURNAMENT ROUTES ====================
 
-app.get('/api/matches', async (req, res) => {
+// Get all tournaments
+app.get('/api/tournaments', async (req, res) => {
   try {
+    const { status, sport_type } = req.query;
     const query = {};
-    if (req.query.status) query.status = req.query.status;
-    if (req.query.team_id) {
-      query.$or = [{ team1_id: req.query.team_id }, { team2_id: req.query.team_id }];
+    if (status) query.status = status;
+    if (sport_type) query.sport_type = sport_type;
+    
+    const tournaments = await Tournament.find(query).sort({ created_at: -1 }).select('-_id -__v');
+    res.json(tournaments);
+  } catch (error) {
+    res.status(500).json({ detail: 'Failed to fetch tournaments' });
+  }
+});
+
+// Get tournament by ID
+app.get('/api/tournaments/:tournamentId', async (req, res) => {
+  try {
+    const tournament = await Tournament.findOne({ tournament_id: req.params.tournamentId }).select('-_id -__v');
+    if (!tournament) return res.status(404).json({ detail: 'Tournament not found' });
+    
+    // Get all matches for this tournament
+    const matches = await TournamentMatch.find({ tournament_id: req.params.tournamentId })
+      .sort({ round: 1, match_number: 1 })
+      .select('-_id -__v');
+    
+    // Get team details
+    const teamIds = tournament.teams || [];
+    const teams = await Team.find({ team_id: { $in: teamIds } }).select('-_id -__v');
+    
+    res.json({
+      ...tournament.toObject(),
+      matches,
+      team_details: teams
+    });
+  } catch (error) {
+    res.status(500).json({ detail: 'Failed to fetch tournament' });
+  }
+});
+
+// Create tournament (Manager only)
+app.post('/api/tournaments', authenticate, requireManagerOrAdmin, async (req, res) => {
+  try {
+    const { name, sport_type, format, teams, venue, overs, start_date, match_interval_hours } = req.body;
+    
+    const tournament_id = `tourn_${uuidv4().slice(0, 8)}`;
+    
+    const tournament = new Tournament({
+      tournament_id,
+      name,
+      sport_type: sport_type || 'cricket',
+      format: format || 'knockout',
+      teams: teams || [],
+      venue,
+      overs: overs || 20,
+      start_date: start_date ? new Date(start_date) : null,
+      match_interval_hours: match_interval_hours || 24,
+      created_by: req.user.user_id,
+      status: 'draft',
+      created_at: new Date()
+    });
+    
+    await tournament.save();
+    res.json(tournament.toObject({ versionKey: false }));
+  } catch (error) {
+    console.error('Create tournament error:', error);
+    res.status(500).json({ detail: 'Failed to create tournament' });
+  }
+});
+
+// Update tournament
+app.put('/api/tournaments/:tournamentId', authenticate, requireManagerOrAdmin, async (req, res) => {
+  try {
+    const tournament = await Tournament.findOne({ tournament_id: req.params.tournamentId });
+    if (!tournament) return res.status(404).json({ detail: 'Tournament not found' });
+    
+    if (req.user.role === 'manager' && tournament.created_by !== req.user.user_id) {
+      return res.status(403).json({ detail: 'Can only update your own tournaments' });
     }
     
-    const matches = await Match.find(query).sort({ match_date: -1 }).select('-_id -__v');
+    const updated = await Tournament.findOneAndUpdate(
+      { tournament_id: req.params.tournamentId },
+      { $set: req.body },
+      { new: true }
+    ).select('-_id -__v');
+    
+    res.json(updated);
+  } catch (error) {
+    res.status(500).json({ detail: 'Failed to update tournament' });
+  }
+});
+
+// Add team to tournament
+app.post('/api/tournaments/:tournamentId/teams', authenticate, requireManagerOrAdmin, async (req, res) => {
+  try {
+    const { team_id } = req.body;
+    const tournament = await Tournament.findOne({ tournament_id: req.params.tournamentId });
+    
+    if (!tournament) return res.status(404).json({ detail: 'Tournament not found' });
+    if (tournament.status !== 'draft') {
+      return res.status(400).json({ detail: 'Cannot add teams to started tournament' });
+    }
+    
+    if (!tournament.teams.includes(team_id)) {
+      tournament.teams.push(team_id);
+      await tournament.save();
+    }
+    
+    res.json(tournament.toObject({ versionKey: false }));
+  } catch (error) {
+    res.status(500).json({ detail: 'Failed to add team' });
+  }
+});
+
+// Remove team from tournament
+app.delete('/api/tournaments/:tournamentId/teams/:teamId', authenticate, requireManagerOrAdmin, async (req, res) => {
+  try {
+    const tournament = await Tournament.findOne({ tournament_id: req.params.tournamentId });
+    
+    if (!tournament) return res.status(404).json({ detail: 'Tournament not found' });
+    if (tournament.status !== 'draft') {
+      return res.status(400).json({ detail: 'Cannot remove teams from started tournament' });
+    }
+    
+    tournament.teams = tournament.teams.filter(t => t !== req.params.teamId);
+    await tournament.save();
+    
+    res.json(tournament.toObject({ versionKey: false }));
+  } catch (error) {
+    res.status(500).json({ detail: 'Failed to remove team' });
+  }
+});
+
+// Generate bracket and start tournament
+app.post('/api/tournaments/:tournamentId/generate-bracket', authenticate, requireManagerOrAdmin, async (req, res) => {
+  try {
+    const tournament = await Tournament.findOne({ tournament_id: req.params.tournamentId });
+    
+    if (!tournament) return res.status(404).json({ detail: 'Tournament not found' });
+    if (tournament.teams.length < 2) {
+      return res.status(400).json({ detail: 'Need at least 2 teams' });
+    }
+    
+    const numTeams = tournament.teams.length;
+    const rounds = Math.ceil(Math.log2(numTeams));
+    const bracketSize = Math.pow(2, rounds);
+    
+    // Shuffle teams
+    const shuffledTeams = [...tournament.teams].sort(() => Math.random() - 0.5);
+    
+    // Pad with byes if needed
+    while (shuffledTeams.length < bracketSize) {
+      shuffledTeams.push(null);
+    }
+    
+    // Create bracket structure
+    const bracket = {
+      rounds,
+      bracket_size: bracketSize,
+      teams: shuffledTeams
+    };
+    
+    // Generate first round matches
+    const matches = [];
+    const startDate = tournament.start_date || new Date();
+    let matchDate = new Date(startDate);
+    
+    for (let i = 0; i < bracketSize / 2; i++) {
+      const team1 = shuffledTeams[i * 2];
+      const team2 = shuffledTeams[i * 2 + 1];
+      
+      const match_id = `match_${uuidv4().slice(0, 8)}`;
+      const match = {
+        match_id,
+        tournament_id: tournament.tournament_id,
+        round: 1,
+        match_number: i + 1,
+        team1_id: team1,
+        team2_id: team2,
+        venue: tournament.venue,
+        match_date: new Date(matchDate),
+        overs: tournament.overs,
+        match_type: tournament.overs === 20 ? 'T20' : tournament.overs === 50 ? 'ODI' : 'Custom',
+        status: team1 && team2 ? 'scheduled' : 'completed',
+        bracket_position: rounds === 1 ? 'F' : rounds === 2 ? `SF${i + 1}` : rounds === 3 ? `QF${i + 1}` : `R1M${i + 1}`,
+        created_at: new Date()
+      };
+      
+      // If one team is bye, auto-advance
+      if (!team1 && team2) {
+        match.winner_id = team2;
+        match.result_summary = `${team2} advances (Bye)`;
+      } else if (team1 && !team2) {
+        match.winner_id = team1;
+        match.result_summary = `${team1} advances (Bye)`;
+      }
+      
+      matches.push(match);
+      matchDate = new Date(matchDate.getTime() + tournament.match_interval_hours * 60 * 60 * 1000);
+    }
+    
+    // Create placeholder matches for subsequent rounds
+    for (let round = 2; round <= rounds; round++) {
+      const matchesInRound = Math.pow(2, rounds - round);
+      for (let i = 0; i < matchesInRound; i++) {
+        const match_id = `match_${uuidv4().slice(0, 8)}`;
+        matches.push({
+          match_id,
+          tournament_id: tournament.tournament_id,
+          round,
+          match_number: i + 1,
+          team1_id: null,
+          team2_id: null,
+          venue: tournament.venue,
+          match_date: new Date(matchDate),
+          overs: tournament.overs,
+          match_type: tournament.overs === 20 ? 'T20' : 'ODI',
+          status: 'pending',
+          bracket_position: round === rounds ? 'F' : round === rounds - 1 ? `SF${i + 1}` : `R${round}M${i + 1}`,
+          created_at: new Date()
+        });
+        matchDate = new Date(matchDate.getTime() + tournament.match_interval_hours * 60 * 60 * 1000);
+      }
+    }
+    
+    // Save matches
+    await TournamentMatch.insertMany(matches);
+    
+    // Update tournament
+    tournament.bracket_data = bracket;
+    tournament.status = 'upcoming';
+    await tournament.save();
+    
+    broadcastTournamentUpdate(tournament.tournament_id, { type: 'bracket_generated', tournament });
+    
+    res.json({
+      message: 'Bracket generated successfully',
+      bracket,
+      matches_created: matches.length
+    });
+  } catch (error) {
+    console.error('Generate bracket error:', error);
+    res.status(500).json({ detail: 'Failed to generate bracket' });
+  }
+});
+
+// Get tournament matches
+app.get('/api/tournaments/:tournamentId/matches', async (req, res) => {
+  try {
+    const matches = await TournamentMatch.find({ tournament_id: req.params.tournamentId })
+      .sort({ round: 1, match_number: 1 })
+      .select('-_id -__v');
     res.json(matches);
   } catch (error) {
     res.status(500).json({ detail: 'Failed to fetch matches' });
   }
 });
 
-app.get('/api/matches/upcoming', async (req, res) => {
-  try {
-    const matches = await Match.find({ status: 'scheduled' })
-      .sort({ match_date: 1 })
-      .limit(20)
-      .select('-_id -__v');
-    res.json(matches);
-  } catch (error) {
-    res.status(500).json({ detail: 'Failed to fetch upcoming matches' });
-  }
-});
+// ==================== TOURNAMENT MATCH ROUTES ====================
 
-app.get('/api/matches/live', async (req, res) => {
+// Get match details
+app.get('/api/tournament-matches/:matchId', async (req, res) => {
   try {
-    const matches = await Match.find({ status: 'live' }).select('-_id -__v');
-    res.json(matches);
-  } catch (error) {
-    res.status(500).json({ detail: 'Failed to fetch live matches' });
-  }
-});
-
-app.get('/api/matches/:matchId', async (req, res) => {
-  try {
-    const match = await Match.findOne({ match_id: req.params.matchId }).select('-_id -__v');
-    if (!match) {
-      return res.status(404).json({ detail: 'Match not found' });
-    }
+    const match = await TournamentMatch.findOne({ match_id: req.params.matchId }).select('-_id -__v');
+    if (!match) return res.status(404).json({ detail: 'Match not found' });
     res.json(match);
   } catch (error) {
     res.status(500).json({ detail: 'Failed to fetch match' });
   }
 });
 
-app.post('/api/matches', authenticate, requireAdmin, async (req, res) => {
+// Start match
+app.post('/api/tournament-matches/:matchId/start', authenticate, requireManagerOrAdmin, async (req, res) => {
   try {
-    const { team1_id, team2_id, venue, match_date, overs = 20 } = req.body;
+    const { toss_winner, toss_decision } = req.body;
+    const match = await TournamentMatch.findOne({ match_id: req.params.matchId });
     
-    if (team1_id === team2_id) {
-      return res.status(400).json({ detail: 'Team cannot play against itself' });
-    }
-    
-    const match_id = `match_${uuidv4().slice(0, 8)}`;
-    const match = new Match({
-      match_id,
-      team1_id,
-      team2_id,
-      venue,
-      match_date: new Date(match_date),
-      overs,
-      match_type: overs === 20 ? 'T20' : overs === 50 ? 'ODI' : 'Custom',
-      status: 'scheduled',
-      created_at: new Date()
-    });
-    await match.save();
-    res.json(match.toObject({ versionKey: false }));
-  } catch (error) {
-    res.status(500).json({ detail: 'Failed to create match' });
-  }
-});
-
-app.post('/api/matches/:matchId/start', authenticate, requireManagerOrAdmin, async (req, res) => {
-  try {
-    const { toss_winner, toss_decision } = req.query;
-    const match = await Match.findOne({ match_id: req.params.matchId });
-    
-    if (!match) {
-      return res.status(404).json({ detail: 'Match not found' });
-    }
-    
-    if (match.status !== 'scheduled') {
+    if (!match) return res.status(404).json({ detail: 'Match not found' });
+    if (!['scheduled', 'pending'].includes(match.status)) {
       return res.status(400).json({ detail: 'Match cannot be started' });
     }
     
@@ -598,7 +802,14 @@ app.post('/api/matches/:matchId/start', authenticate, requireManagerOrAdmin, asy
     };
     
     await match.save();
-    broadcastScoreUpdate(match.match_id, match.toObject());
+    
+    // Update tournament status
+    await Tournament.updateOne(
+      { tournament_id: match.tournament_id },
+      { $set: { status: 'live' } }
+    );
+    
+    broadcastScoreUpdate(match.match_id, match.tournament_id, match.toObject());
     
     res.json({ message: 'Match started', batting_first });
   } catch (error) {
@@ -606,15 +817,13 @@ app.post('/api/matches/:matchId/start', authenticate, requireManagerOrAdmin, asy
   }
 });
 
-app.put('/api/matches/:matchId/score', authenticate, requireManagerOrAdmin, async (req, res) => {
+// Update score
+app.put('/api/tournament-matches/:matchId/score', authenticate, requireManagerOrAdmin, async (req, res) => {
   try {
     const { innings, runs, wickets, overs, extras = 0 } = req.body;
-    const match = await Match.findOne({ match_id: req.params.matchId });
+    const match = await TournamentMatch.findOne({ match_id: req.params.matchId });
     
-    if (!match) {
-      return res.status(404).json({ detail: 'Match not found' });
-    }
-    
+    if (!match) return res.status(404).json({ detail: 'Match not found' });
     if (match.status !== 'live') {
       return res.status(400).json({ detail: 'Match is not live' });
     }
@@ -629,7 +838,7 @@ app.put('/api/matches/:matchId/score', authenticate, requireManagerOrAdmin, asyn
     };
     
     await match.save();
-    broadcastScoreUpdate(match.match_id, match.toObject());
+    broadcastScoreUpdate(match.match_id, match.tournament_id, match.toObject());
     
     res.json(match.toObject({ versionKey: false }));
   } catch (error) {
@@ -637,9 +846,10 @@ app.put('/api/matches/:matchId/score', authenticate, requireManagerOrAdmin, asyn
   }
 });
 
-app.post('/api/matches/:matchId/switch-innings', authenticate, requireManagerOrAdmin, async (req, res) => {
+// Switch innings
+app.post('/api/tournament-matches/:matchId/switch-innings', authenticate, requireManagerOrAdmin, async (req, res) => {
   try {
-    const match = await Match.findOne({ match_id: req.params.matchId });
+    const match = await TournamentMatch.findOne({ match_id: req.params.matchId });
     
     if (!match || !match.innings1) {
       return res.status(400).json({ detail: 'First innings not started' });
@@ -659,7 +869,7 @@ app.post('/api/matches/:matchId/switch-innings', authenticate, requireManagerOrA
     };
     
     await match.save();
-    broadcastScoreUpdate(match.match_id, match.toObject());
+    broadcastScoreUpdate(match.match_id, match.tournament_id, match.toObject());
     
     res.json({ message: 'Innings switched', batting_team: next_batting });
   } catch (error) {
@@ -667,14 +877,13 @@ app.post('/api/matches/:matchId/switch-innings', authenticate, requireManagerOrA
   }
 });
 
-app.post('/api/matches/:matchId/end', authenticate, requireManagerOrAdmin, async (req, res) => {
+// End match and advance winner
+app.post('/api/tournament-matches/:matchId/end', authenticate, requireManagerOrAdmin, async (req, res) => {
   try {
     const { winner_id, result_summary, man_of_match } = req.body;
-    const match = await Match.findOne({ match_id: req.params.matchId });
+    const match = await TournamentMatch.findOne({ match_id: req.params.matchId });
     
-    if (!match) {
-      return res.status(404).json({ detail: 'Match not found' });
-    }
+    if (!match) return res.status(404).json({ detail: 'Match not found' });
     
     match.status = 'completed';
     match.winner_id = winner_id || null;
@@ -685,74 +894,56 @@ app.post('/api/matches/:matchId/end', authenticate, requireManagerOrAdmin, async
     
     await match.save();
     
-    // Update team standings
+    // Update team stats
     if (winner_id) {
       const loser_id = winner_id === match.team1_id ? match.team2_id : match.team1_id;
       await Team.updateOne({ team_id: winner_id }, { $inc: { matches_played: 1, matches_won: 1, points: 2 } });
       await Team.updateOne({ team_id: loser_id }, { $inc: { matches_played: 1, matches_lost: 1 } });
-    } else {
-      await Team.updateOne({ team_id: match.team1_id }, { $inc: { matches_played: 1, matches_drawn: 1, points: 1 } });
-      await Team.updateOne({ team_id: match.team2_id }, { $inc: { matches_played: 1, matches_drawn: 1, points: 1 } });
     }
     
-    broadcastScoreUpdate(match.match_id, match.toObject());
+    // Advance winner to next round
+    const tournament = await Tournament.findOne({ tournament_id: match.tournament_id });
+    if (tournament && winner_id) {
+      const nextRound = match.round + 1;
+      const nextMatchNumber = Math.ceil(match.match_number / 2);
+      
+      const nextMatch = await TournamentMatch.findOne({
+        tournament_id: match.tournament_id,
+        round: nextRound,
+        match_number: nextMatchNumber
+      });
+      
+      if (nextMatch) {
+        // Determine slot (team1 or team2)
+        const isFirstSlot = match.match_number % 2 === 1;
+        if (isFirstSlot) {
+          nextMatch.team1_id = winner_id;
+        } else {
+          nextMatch.team2_id = winner_id;
+        }
+        
+        // If both teams are set, mark as scheduled
+        if (nextMatch.team1_id && nextMatch.team2_id) {
+          nextMatch.status = 'scheduled';
+        }
+        
+        await nextMatch.save();
+        broadcastScoreUpdate(nextMatch.match_id, match.tournament_id, nextMatch.toObject());
+      } else {
+        // This was the final match
+        tournament.winner_id = winner_id;
+        tournament.status = 'completed';
+        await tournament.save();
+      }
+    }
+    
+    broadcastScoreUpdate(match.match_id, match.tournament_id, match.toObject());
+    broadcastTournamentUpdate(match.tournament_id, { type: 'match_completed', match });
     
     res.json({ message: 'Match ended successfully' });
   } catch (error) {
+    console.error('End match error:', error);
     res.status(500).json({ detail: 'Failed to end match' });
-  }
-});
-
-app.post('/api/matches/generate-schedule', authenticate, requireAdmin, async (req, res) => {
-  try {
-    const overs = parseInt(req.query.overs) || 20;
-    const venue = req.query.venue || 'Main Stadium';
-    
-    const teams = await Team.find().select('team_id');
-    
-    if (teams.length < 2) {
-      return res.status(400).json({ detail: 'Need at least 2 teams to generate schedule' });
-    }
-    
-    let teamIds = teams.map(t => t.team_id);
-    const n = teamIds.length % 2 === 0 ? teamIds.length : teamIds.length + 1;
-    if (teamIds.length % 2 === 1) teamIds.push(null);
-    
-    const matches = [];
-    const startDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    
-    for (let round = 0; round < n - 1; round++) {
-      for (let i = 0; i < n / 2; i++) {
-        const team1 = teamIds[i];
-        const team2 = teamIds[n - 1 - i];
-        
-        if (team1 && team2) {
-          const matchDate = new Date(startDate);
-          matchDate.setDate(matchDate.getDate() + round * 3 + i);
-          
-          matches.push({
-            match_id: `match_${uuidv4().slice(0, 8)}`,
-            team1_id: team1,
-            team2_id: team2,
-            venue,
-            match_date: matchDate,
-            overs,
-            match_type: overs === 20 ? 'T20' : overs === 50 ? 'ODI' : 'Custom',
-            status: 'scheduled',
-            created_at: new Date()
-          });
-        }
-      }
-      teamIds = [teamIds[0], teamIds[n - 1], ...teamIds.slice(1, n - 1)];
-    }
-    
-    if (matches.length > 0) {
-      await Match.insertMany(matches);
-    }
-    
-    res.json({ message: `Generated ${matches.length} matches`, matches_count: matches.length });
-  } catch (error) {
-    res.status(500).json({ detail: 'Failed to generate schedule' });
   }
 });
 
@@ -841,7 +1032,7 @@ app.get('/api/stats/leaderboard/bowling', async (req, res) => {
   }
 });
 
-// ==================== AI PREDICTION ROUTES ====================
+// ==================== AI ROUTES ====================
 
 app.get('/api/ai/predict/:playerId', authenticate, async (req, res) => {
   try {
@@ -850,12 +1041,9 @@ app.get('/api/ai/predict/:playerId', authenticate, async (req, res) => {
     }
     
     const player = await Player.findOne({ player_id: req.params.playerId });
-    if (!player) {
-      return res.status(404).json({ detail: 'Player not found' });
-    }
+    if (!player) return res.status(404).json({ detail: 'Player not found' });
     
     const team = await Team.findOne({ team_id: player.team_id });
-    
     const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
     
     const prompt = `You are a cricket analyst AI. Based on the following player statistics, provide a brief performance prediction for their next match.
@@ -869,108 +1057,25 @@ Bowling Style: ${player.bowling_style || 'N/A'}
 Career Statistics:
 - Matches: ${player.matches}
 - Runs: ${player.runs}
-- Batting Average: ${player.matches > 0 ? (player.runs / player.matches).toFixed(2) : 0}
 - Strike Rate: ${player.balls_faced > 0 ? ((player.runs / player.balls_faced) * 100).toFixed(2) : 0}
 - Highest Score: ${player.highest_score}
-- Fifties: ${player.fifties}, Hundreds: ${player.hundreds}
 - Wickets: ${player.wickets}
-- Bowling Economy: ${player.balls_bowled > 0 ? (player.runs_conceded / (player.balls_bowled / 6)).toFixed(2) : 0}
 - Best Bowling: ${player.best_bowling}
-- Catches: ${player.catches}
 
-Provide a prediction in this format:
-1. Expected performance (2-3 sentences)
-2. Predicted runs range (e.g., 25-40)
-3. Predicted wickets (if bowler/all-rounder)
-4. Key strengths to watch
-5. Confidence level (High/Medium/Low)
-
-Keep the response concise and engaging for cricket fans.`;
-
-    const result = await model.generateContent(prompt);
-    const predictionText = result.response.text();
-    
-    // Parse prediction for structured data
-    const runsMatch = predictionText.match(/(\d+)-(\d+)\s*runs?/i);
-    const wicketsMatch = predictionText.match(/(\d+)(?:-(\d+))?\s*wickets?/i);
-    const confidenceMatch = predictionText.match(/(high|medium|low)\s*confidence/i);
-    
-    const prediction = {
-      prediction_id: `pred_${uuidv4().slice(0, 8)}`,
-      player_id: player.player_id,
-      player_name: player.name,
-      team_name: team?.name,
-      prediction_text: predictionText,
-      predicted_runs: runsMatch ? Math.round((parseInt(runsMatch[1]) + parseInt(runsMatch[2])) / 2) : null,
-      predicted_wickets: wicketsMatch ? parseInt(wicketsMatch[1]) : null,
-      confidence: confidenceMatch ? confidenceMatch[1].toLowerCase() : 'medium',
-      created_at: new Date()
-    };
-    
-    // Save prediction
-    await Prediction.create(prediction);
-    
-    res.json(prediction);
-  } catch (error) {
-    console.error('AI prediction error:', error);
-    res.status(500).json({ detail: 'Failed to generate prediction' });
-  }
-});
-
-app.get('/api/ai/match-prediction/:matchId', authenticate, async (req, res) => {
-  try {
-    if (!genAI) {
-      return res.status(400).json({ detail: 'AI service not configured. Please provide GEMINI_API_KEY.' });
-    }
-    
-    const match = await Match.findOne({ match_id: req.params.matchId });
-    if (!match) {
-      return res.status(404).json({ detail: 'Match not found' });
-    }
-    
-    const team1 = await Team.findOne({ team_id: match.team1_id });
-    const team2 = await Team.findOne({ team_id: match.team2_id });
-    const team1Players = await Player.find({ team_id: match.team1_id }).limit(5);
-    const team2Players = await Player.find({ team_id: match.team2_id }).limit(5);
-    
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
-    
-    const prompt = `You are a cricket match analyst. Provide a brief match prediction.
-
-Match: ${team1?.name || 'Team 1'} vs ${team2?.name || 'Team 2'}
-Venue: ${match.venue}
-Format: ${match.match_type} (${match.overs} overs)
-
-${team1?.name} Stats:
-- Matches: ${team1?.matches_played || 0}, Won: ${team1?.matches_won || 0}, Lost: ${team1?.matches_lost || 0}
-- Points: ${team1?.points || 0}
-- Key Players: ${team1Players.map(p => p.name).join(', ')}
-
-${team2?.name} Stats:
-- Matches: ${team2?.matches_played || 0}, Won: ${team2?.matches_won || 0}, Lost: ${team2?.matches_lost || 0}
-- Points: ${team2?.points || 0}
-- Key Players: ${team2Players.map(p => p.name).join(', ')}
-
-Provide:
-1. Match prediction (who is likely to win and why - 2-3 sentences)
-2. Key matchups to watch
-3. Predicted score range for both teams
-4. Player to watch from each team
-
-Keep it engaging and cricket-fan friendly!`;
+Provide a concise prediction (3-4 sentences) including expected runs range and wickets if applicable.`;
 
     const result = await model.generateContent(prompt);
     
     res.json({
-      match_id: match.match_id,
-      team1: team1?.name,
-      team2: team2?.name,
-      prediction: result.response.text(),
-      generated_at: new Date()
+      prediction_id: `pred_${uuidv4().slice(0, 8)}`,
+      player_id: player.player_id,
+      player_name: player.name,
+      prediction_text: result.response.text(),
+      created_at: new Date()
     });
   } catch (error) {
-    console.error('Match prediction error:', error);
-    res.status(500).json({ detail: 'Failed to generate match prediction' });
+    console.error('AI prediction error:', error);
+    res.status(500).json({ detail: 'Failed to generate prediction' });
   }
 });
 
@@ -988,6 +1093,11 @@ app.get('/api/admin/users', authenticate, requireAdmin, async (req, res) => {
 app.put('/api/admin/users/:userId/role', authenticate, requireAdmin, async (req, res) => {
   try {
     const { role, team_id } = req.query;
+    const validRoles = ['admin', 'manager', 'spectator'];
+    if (!validRoles.includes(role)) {
+      return res.status(400).json({ detail: 'Invalid role' });
+    }
+    
     const updateData = { role };
     if (team_id) updateData.team_id = team_id;
     
@@ -1027,12 +1137,14 @@ app.post('/api/admin/seed-data', authenticate, requireAdmin, async (req, res) =>
     }
     
     const teamsData = [
-      { name: 'Mumbai Indians', short_name: 'MI', primary_color: '#004BA0', secondary_color: '#D4AF37', home_ground: 'Wankhede Stadium' },
-      { name: 'Chennai Super Kings', short_name: 'CSK', primary_color: '#F9CD05', secondary_color: '#0081E9', home_ground: 'MA Chidambaram Stadium' },
-      { name: 'Royal Challengers', short_name: 'RCB', primary_color: '#EC1C24', secondary_color: '#2B2A29', home_ground: 'M. Chinnaswamy Stadium' },
-      { name: 'Kolkata Knight Riders', short_name: 'KKR', primary_color: '#3A225D', secondary_color: '#B3A123', home_ground: 'Eden Gardens' },
-      { name: 'Delhi Capitals', short_name: 'DC', primary_color: '#0078BC', secondary_color: '#EF1B23', home_ground: 'Arun Jaitley Stadium' },
-      { name: 'Rajasthan Royals', short_name: 'RR', primary_color: '#EA1A85', secondary_color: '#254AA5', home_ground: 'Sawai Mansingh Stadium' },
+      { name: 'Mumbai Indians', short_name: 'MI', primary_color: '#004BA0', home_ground: 'Wankhede Stadium' },
+      { name: 'Chennai Super Kings', short_name: 'CSK', primary_color: '#F9CD05', home_ground: 'MA Chidambaram Stadium' },
+      { name: 'Royal Challengers', short_name: 'RCB', primary_color: '#EC1C24', home_ground: 'M. Chinnaswamy Stadium' },
+      { name: 'Kolkata Knight Riders', short_name: 'KKR', primary_color: '#3A225D', home_ground: 'Eden Gardens' },
+      { name: 'Delhi Capitals', short_name: 'DC', primary_color: '#0078BC', home_ground: 'Arun Jaitley Stadium' },
+      { name: 'Rajasthan Royals', short_name: 'RR', primary_color: '#EA1A85', home_ground: 'Sawai Mansingh Stadium' },
+      { name: 'Punjab Kings', short_name: 'PBKS', primary_color: '#ED1B24', home_ground: 'IS Bindra Stadium' },
+      { name: 'Sunrisers Hyderabad', short_name: 'SRH', primary_color: '#FF822A', home_ground: 'Rajiv Gandhi Stadium' },
     ];
     
     const createdTeams = [];
@@ -1041,24 +1153,25 @@ app.post('/api/admin/seed-data', authenticate, requireAdmin, async (req, res) =>
       const newTeam = await Team.create({
         team_id,
         ...team,
-        logo_url: `https://via.placeholder.com/150/${team.primary_color.slice(1)}/FFFFFF?text=${team.short_name}`,
+        manager_id: req.user.user_id,
         created_at: new Date()
       });
       createdTeams.push(newTeam);
     }
     
+    // Create sample players
     const playerNames = [
-      ['Rohit Sharma', 'Jasprit Bumrah', 'Hardik Pandya'],
-      ['MS Dhoni', 'Ravindra Jadeja', 'Deepak Chahar'],
-      ['Virat Kohli', 'Glenn Maxwell', 'Mohammed Siraj'],
-      ['Shreyas Iyer', 'Andre Russell', 'Sunil Narine'],
-      ['Rishabh Pant', 'David Warner', 'Axar Patel'],
-      ['Sanju Samson', 'Jos Buttler', 'Yuzvendra Chahal']
+      ['Rohit Sharma', 'Jasprit Bumrah', 'Hardik Pandya', 'Suryakumar Yadav', 'Ishan Kishan'],
+      ['MS Dhoni', 'Ravindra Jadeja', 'Deepak Chahar', 'Ruturaj Gaikwad', 'Moeen Ali'],
+      ['Virat Kohli', 'Glenn Maxwell', 'Mohammed Siraj', 'Faf du Plessis', 'Dinesh Karthik'],
+      ['Shreyas Iyer', 'Andre Russell', 'Sunil Narine', 'Venkatesh Iyer', 'Nitish Rana'],
+      ['Rishabh Pant', 'David Warner', 'Axar Patel', 'Prithvi Shaw', 'Anrich Nortje'],
+      ['Sanju Samson', 'Jos Buttler', 'Yuzvendra Chahal', 'Shimron Hetmyer', 'Trent Boult'],
+      ['Shikhar Dhawan', 'Liam Livingstone', 'Kagiso Rabada', 'Jonny Bairstow', 'Arshdeep Singh'],
+      ['Kane Williamson', 'Bhuvneshwar Kumar', 'Rahul Tripathi', 'Aiden Markram', 'Umran Malik']
     ];
     
-    const roles = ['batsman', 'bowler', 'all-rounder'];
-    const battingStyles = ['right-hand', 'left-hand'];
-    const bowlingStyles = ['right-arm fast', 'left-arm spin', 'right-arm off-spin'];
+    const roles = ['batsman', 'bowler', 'all-rounder', 'wicket-keeper', 'batsman'];
     
     for (let i = 0; i < createdTeams.length; i++) {
       for (let j = 0; j < playerNames[i].length; j++) {
@@ -1066,33 +1179,35 @@ app.post('/api/admin/seed-data', authenticate, requireAdmin, async (req, res) =>
         await Player.create({
           player_id,
           name: playerNames[i][j],
+          email: `${playerNames[i][j].toLowerCase().replace(' ', '.')}@team.com`,
           team_id: createdTeams[i].team_id,
           jersey_number: (j + 1) * 7,
-          role: roles[j % 3],
-          batting_style: battingStyles[j % 2],
-          bowling_style: roles[j % 3] !== 'batsman' ? bowlingStyles[j % 3] : null,
-          profile_picture: `https://via.placeholder.com/200/27272a/4ade80?text=${playerNames[i][j].split(' ')[0][0]}${playerNames[i][j].split(' ')[1]?.[0] || ''}`,
-          matches: 10 + j * 2,
-          runs: 250 + j * 100,
-          balls_faced: 200 + j * 50,
-          fours: 20 + j * 5,
-          sixes: 10 + j * 3,
-          highest_score: 80 + j * 10,
-          fifties: 2 + j,
+          role: roles[j % 5],
+          batting_style: j % 2 === 0 ? 'right-hand' : 'left-hand',
+          bowling_style: roles[j % 5] !== 'batsman' ? 'right-arm fast' : null,
+          matches: 15 + j * 2,
+          runs: 300 + j * 80,
+          balls_faced: 250 + j * 40,
+          fours: 25 + j * 5,
+          sixes: 12 + j * 3,
+          highest_score: 85 + j * 10,
+          fifties: 3 + j,
           hundreds: j === 0 ? 1 : 0,
-          wickets: roles[j % 3] !== 'batsman' ? 5 + j * 3 : 0,
-          balls_bowled: roles[j % 3] !== 'batsman' ? 100 + j * 20 : 0,
-          runs_conceded: roles[j % 3] !== 'batsman' ? 80 + j * 15 : 0,
-          best_bowling: roles[j % 3] !== 'batsman' ? `${2 + j}/25` : '0/0',
-          catches: 5 + j,
-          stumpings: j === 2 ? 2 : 0,
-          run_outs: 1 + j,
+          wickets: roles[j % 5] !== 'batsman' ? 8 + j * 2 : 0,
+          balls_bowled: roles[j % 5] !== 'batsman' ? 150 + j * 20 : 0,
+          runs_conceded: roles[j % 5] !== 'batsman' ? 120 + j * 15 : 0,
+          best_bowling: roles[j % 5] !== 'batsman' ? `${3 + j}/25` : '0/0',
+          catches: 6 + j,
           created_at: new Date()
         });
       }
     }
     
-    res.json({ message: 'Sample data seeded successfully', teams_created: createdTeams.length, players_created: createdTeams.length * 3 });
+    res.json({ 
+      message: 'Sample data seeded successfully', 
+      teams_created: createdTeams.length, 
+      players_created: createdTeams.length * 5 
+    });
   } catch (error) {
     console.error('Seed error:', error);
     res.status(500).json({ detail: 'Failed to seed data' });
