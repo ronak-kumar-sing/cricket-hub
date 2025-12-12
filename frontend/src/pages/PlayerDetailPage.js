@@ -72,6 +72,19 @@ export default function PlayerDetailPage() {
     return (player.runs_conceded / overs).toFixed(2);
   };
 
+  const fetchAIPrediction = async () => {
+    setLoadingPrediction(true);
+    try {
+      const headers = { Authorization: `Bearer ${token}` };
+      const response = await axios.get(`${API_URL}/api/ai/predict/${playerId}`, { headers, withCredentials: true });
+      setPrediction(response.data);
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Failed to get AI prediction');
+    } finally {
+      setLoadingPrediction(false);
+    }
+  };
+
   if (loading) {
     return (
       <DashboardLayout>
