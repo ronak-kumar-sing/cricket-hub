@@ -6,10 +6,8 @@ const JWT_SECRET = process.env.JWT_SECRET || 'cricket_league_secret';
 // Middleware to authenticate user
 const authenticate = async (req, res, next) => {
   try {
-    // Try cookie first
     let token = req.cookies?.session_token;
     
-    // Then try Authorization header
     if (!token) {
       const authHeader = req.headers.authorization;
       if (authHeader && authHeader.startsWith('Bearer ')) {
@@ -40,7 +38,6 @@ const authenticate = async (req, res, next) => {
       return res.status(401).json({ detail: 'Invalid session' });
     }
     
-    // Check expiry
     if (new Date(session.expires_at) < new Date()) {
       return res.status(401).json({ detail: 'Session expired' });
     }
@@ -66,7 +63,7 @@ const requireAdmin = (req, res, next) => {
   next();
 };
 
-// Middleware to require manager or admin role
+// Middleware to require manager or admin role (removed player from here)
 const requireManagerOrAdmin = (req, res, next) => {
   if (!['admin', 'manager'].includes(req.user?.role)) {
     return res.status(403).json({ detail: 'Manager or Admin access required' });
