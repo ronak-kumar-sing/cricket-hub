@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import DashboardLayout from '../components/DashboardLayout';
@@ -8,6 +8,8 @@ import { Badge } from '../components/ui/badge';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Skeleton } from '../components/ui/skeleton';
+import { ScrollArea } from '../components/ui/scroll-area';
+import { Avatar, AvatarFallback, AvatarImage } from '../components/ui/avatar';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import {
   Dialog,
@@ -18,6 +20,7 @@ import {
 } from '../components/ui/dialog';
 import { toast } from 'sonner';
 import axios from 'axios';
+import { io } from 'socket.io-client';
 import { 
   ArrowLeft, 
   Play, 
@@ -26,7 +29,10 @@ import {
   MapPin, 
   Calendar,
   Trophy,
-  Zap
+  Send,
+  Users,
+  MessageCircle,
+  Sparkles
 } from 'lucide-react';
 
 const API_URL = process.env.REACT_APP_BACKEND_URL;
@@ -34,11 +40,22 @@ const API_URL = process.env.REACT_APP_BACKEND_URL;
 export default function MatchDetailPage() {
   const { matchId } = useParams();
   const navigate = useNavigate();
-  const { token, isAdmin, isManager } = useAuth();
+  const { token, user, isAdmin, isManager } = useAuth();
   const [match, setMatch] = useState(null);
   const [teams, setTeams] = useState({});
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
+  
+  // Chat states
+  const [socket, setSocket] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [newMessage, setNewMessage] = useState('');
+  const [viewerCount, setViewerCount] = useState(0);
+  const messagesEndRef = useRef(null);
+  
+  // AI Prediction states
+  const [matchPrediction, setMatchPrediction] = useState(null);
+  const [loadingPrediction, setLoadingPrediction] = useState(false);
   
   // Dialog states
   const [startDialogOpen, setStartDialogOpen] = useState(false);
@@ -61,14 +78,69 @@ export default function MatchDetailPage() {
     man_of_match: ''
   });
 
+  // Initialize Socket.IO
+  useEffect(() => {
+    const newSocket = io(API_URL, {
+      transports: ['websocket', 'polling'],
+      withCredentials: true
+    });
+    
+    setSocket(newSocket);
+    
+    return () => {
+      if (newSocket) {
+        newSocket.emit('leave_match', { match_id: matchId });
+        newSocket.disconnect();
+      }
+    };
+  }, [matchId]);
+
+  // Socket event handlers
+  useEffect(() => {
+    if (!socket) return;
+    
+    socket.on('connect', () => {
+      socket.emit('join_match', { match_id: matchId, user });
+    });
+    
+    socket.on('recent_messages', (msgs) => {
+      setMessages(msgs);
+    });
+    
+    socket.on('new_message', (msg) => {
+      setMessages(prev => [...prev, msg]);
+    });
+    
+    socket.on('viewer_count', (count) => {
+      setViewerCount(count);
+    });
+    
+    socket.on('score_update', (matchData) => {
+      setMatch(matchData);
+    });
+    
+    return () => {
+      socket.off('connect');
+      socket.off('recent_messages');
+      socket.off('new_message');
+      socket.off('viewer_count');
+      socket.off('score_update');
+    };
+  }, [socket, matchId, user]);
+
+  // Auto-scroll chat
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
   useEffect(() => {
     fetchMatchData();
-    // Poll for updates every 5 seconds if match is live
+    // Poll for updates every 10 seconds if match is live
     const interval = setInterval(() => {
       if (match?.status === 'live') {
         fetchMatchData();
       }
-    }, 5000);
+    }, 10000);
     return () => clearInterval(interval);
   }, [matchId]);
 
@@ -91,7 +163,6 @@ export default function MatchDetailPage() {
         [team2Res.data.team_id]: team2Res.data
       });
 
-      // Set default values for forms
       if (matchRes.data.innings1) {
         setScoreUpdate({
           innings: matchRes.data.innings2 ? 2 : 1,
@@ -106,6 +177,38 @@ export default function MatchDetailPage() {
       toast.error('Failed to load match details');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const sendMessage = () => {
+    if (!newMessage.trim() || !socket) return;
+    
+    socket.emit('send_message', {
+      match_id: matchId,
+      message: newMessage.trim(),
+      user
+    });
+    
+    setNewMessage('');
+  };
+
+  const handleKeyPress = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  };
+
+  const fetchMatchPrediction = async () => {
+    setLoadingPrediction(true);
+    try {
+      const headers = { Authorization: `Bearer ${token}` };
+      const response = await axios.get(`${API_URL}/api/ai/match-prediction/${matchId}`, { headers, withCredentials: true });
+      setMatchPrediction(response.data);
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Failed to get AI prediction');
+    } finally {
+      setLoadingPrediction(false);
     }
   };
 
@@ -222,147 +325,250 @@ export default function MatchDetailPage() {
           </Button>
         </Link>
 
-        {/* Match Header */}
-        <Card className="bg-surface/50 border-border/50 overflow-hidden">
-          {match.status === 'live' && (
-            <div className="h-1 bg-neon-pink animate-pulse" />
-          )}
-          <CardContent className="p-6 sm:p-8">
-            {/* Status & Info */}
-            <div className="flex items-center justify-between mb-6">
-              {match.status === 'live' ? (
-                <Badge className="bg-neon-pink/20 text-neon-pink border-neon-pink/50">
-                  <span className="w-2 h-2 rounded-full bg-neon-pink mr-2 pulse-live" />
-                  LIVE
-                </Badge>
-              ) : match.status === 'completed' ? (
-                <Badge variant="outline" className="text-primary border-primary/50">
-                  Completed
-                </Badge>
-              ) : (
-                <Badge variant="secondary">Scheduled</Badge>
-              )}
-              <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                <span className="flex items-center gap-1">
-                  <Calendar className="w-4 h-4" />
-                  {new Date(match.match_date).toLocaleDateString()}
+        <div className="grid lg:grid-cols-3 gap-6">
+          {/* Live Chat - Left Side */}
+          <Card className="bg-surface/50 border-border/50 lg:order-1 order-2">
+            <CardHeader className="pb-3">
+              <CardTitle className="font-chivo text-lg flex items-center justify-between">
+                <span className="flex items-center gap-2">
+                  <MessageCircle className="w-5 h-5 text-primary" />
+                  Live Chat
                 </span>
-                <span>{match.match_type}</span>
-              </div>
-            </div>
-
-            {/* Scoreboard */}
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex-1 text-center">
-                <div 
-                  className="w-20 h-20 mx-auto rounded-full flex items-center justify-center text-2xl font-bold mb-3"
-                  style={{ 
-                    backgroundColor: (team1?.primary_color || '#4ade80') + '20',
-                    color: team1?.primary_color || '#4ade80'
-                  }}
-                >
-                  {team1?.short_name || 'T1'}
+                <Badge variant="secondary" className="flex items-center gap-1">
+                  <Users className="w-3 h-3" />
+                  {viewerCount}
+                </Badge>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              <ScrollArea className="h-[400px] px-4">
+                <div className="space-y-3 py-2">
+                  {messages.length === 0 ? (
+                    <p className="text-center text-muted-foreground text-sm py-8">
+                      No messages yet. Start the conversation!
+                    </p>
+                  ) : (
+                    messages.map((msg) => (
+                      <div key={msg.message_id} className="flex items-start gap-2">
+                        <Avatar className="h-7 w-7 shrink-0">
+                          <AvatarImage src={msg.user_picture} />
+                          <AvatarFallback className="text-xs bg-primary/20 text-primary">
+                            {msg.user_name?.charAt(0)?.toUpperCase() || '?'}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-baseline gap-2">
+                            <span className="text-sm font-medium text-primary truncate">
+                              {msg.user_name}
+                            </span>
+                            <span className="text-xs text-muted-foreground shrink-0">
+                              {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                          </div>
+                          <p className="text-sm text-foreground break-words">{msg.message}</p>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                  <div ref={messagesEndRef} />
                 </div>
-                <h3 className="font-chivo font-bold text-lg">{team1?.name || 'Team 1'}</h3>
-                {match.innings1 && (
-                  <div className="mt-2">
-                    <div className="font-mono text-3xl font-bold text-primary">
-                      {match.innings1.runs}/{match.innings1.wickets}
-                    </div>
-                    <div className="text-sm text-muted-foreground">
-                      ({match.innings1.overs} overs)
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="text-center px-4">
-                <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mx-auto">
-                  <span className="font-chivo font-bold text-xl">VS</span>
-                </div>
-                {match.toss_winner && (
-                  <div className="mt-2 text-xs text-muted-foreground">
-                    {teams[match.toss_winner]?.short_name} won toss, chose to {match.toss_decision}
-                  </div>
-                )}
-              </div>
-
-              <div className="flex-1 text-center">
-                <div 
-                  className="w-20 h-20 mx-auto rounded-full flex items-center justify-center text-2xl font-bold mb-3"
-                  style={{ 
-                    backgroundColor: (team2?.primary_color || '#3b82f6') + '20',
-                    color: team2?.primary_color || '#3b82f6'
-                  }}
-                >
-                  {team2?.short_name || 'T2'}
-                </div>
-                <h3 className="font-chivo font-bold text-lg">{team2?.name || 'Team 2'}</h3>
-                {match.innings2 && (
-                  <div className="mt-2">
-                    <div className="font-mono text-3xl font-bold">
-                      {match.innings2.runs}/{match.innings2.wickets}
-                    </div>
-                    <div className="text-sm text-muted-foreground">
-                      ({match.innings2.overs} overs)
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Result */}
-            {match.result_summary && (
-              <div className="mt-6 p-4 bg-primary/10 rounded-lg text-center">
-                <Trophy className="w-6 h-6 text-primary mx-auto mb-2" />
-                <p className="font-medium">{match.result_summary}</p>
-                {match.man_of_match && (
-                  <p className="text-sm text-muted-foreground mt-1">
-                    Man of the Match: {match.man_of_match}
-                  </p>
-                )}
-              </div>
-            )}
-
-            {/* Venue */}
-            <div className="mt-6 pt-4 border-t border-border/50 flex items-center gap-2 text-muted-foreground">
-              <MapPin className="w-4 h-4" />
-              {match.venue}
-            </div>
-
-            {/* Actions */}
-            {canManageMatch && match.status !== 'completed' && (
-              <div className="mt-6 pt-4 border-t border-border/50 flex flex-wrap gap-3">
-                {match.status === 'scheduled' && (
-                  <Button onClick={() => setStartDialogOpen(true)} className="neon-glow-green">
-                    <Play className="w-4 h-4 mr-2" />
-                    Start Match
+              </ScrollArea>
+              <div className="p-4 border-t border-border/50">
+                <div className="flex gap-2">
+                  <Input
+                    placeholder={user ? "Type a message..." : "Login to chat"}
+                    value={newMessage}
+                    onChange={(e) => setNewMessage(e.target.value)}
+                    onKeyPress={handleKeyPress}
+                    disabled={!user}
+                    className="flex-1"
+                    data-testid="chat-input"
+                  />
+                  <Button 
+                    size="icon" 
+                    onClick={sendMessage} 
+                    disabled={!user || !newMessage.trim()}
+                    data-testid="send-message-btn"
+                  >
+                    <Send className="w-4 h-4" />
                   </Button>
-                )}
-                
-                {match.status === 'live' && (
-                  <>
-                    <Button onClick={() => setScoreDialogOpen(true)}>
-                      <RefreshCw className="w-4 h-4 mr-2" />
-                      Update Score
-                    </Button>
-                    
-                    {match.innings1 && !match.innings2 && (
-                      <Button variant="outline" onClick={handleSwitchInnings} disabled={updating}>
-                        Switch Innings
-                      </Button>
-                    )}
-                    
-                    <Button variant="destructive" onClick={() => setEndDialogOpen(true)}>
-                      <Square className="w-4 h-4 mr-2" />
-                      End Match
-                    </Button>
-                  </>
-                )}
+                </div>
               </div>
+            </CardContent>
+          </Card>
+
+          {/* Match Scoreboard - Center */}
+          <Card className="bg-surface/50 border-border/50 lg:col-span-2 lg:order-2 order-1">
+            {match.status === 'live' && (
+              <div className="h-1 bg-neon-pink animate-pulse" />
             )}
-          </CardContent>
-        </Card>
+            <CardContent className="p-6 sm:p-8">
+              {/* Status & Info */}
+              <div className="flex items-center justify-between mb-6">
+                {match.status === 'live' ? (
+                  <Badge className="bg-neon-pink/20 text-neon-pink border-neon-pink/50">
+                    <span className="w-2 h-2 rounded-full bg-neon-pink mr-2 pulse-live" />
+                    LIVE
+                  </Badge>
+                ) : match.status === 'completed' ? (
+                  <Badge variant="outline" className="text-primary border-primary/50">
+                    Completed
+                  </Badge>
+                ) : (
+                  <Badge variant="secondary">Scheduled</Badge>
+                )}
+                <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                  <span className="flex items-center gap-1">
+                    <Calendar className="w-4 h-4" />
+                    {new Date(match.match_date).toLocaleDateString()}
+                  </span>
+                  <span>{match.match_type}</span>
+                </div>
+              </div>
+
+              {/* Scoreboard */}
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex-1 text-center">
+                  <div 
+                    className="w-20 h-20 mx-auto rounded-full flex items-center justify-center text-2xl font-bold mb-3"
+                    style={{ 
+                      backgroundColor: (team1?.primary_color || '#4ade80') + '20',
+                      color: team1?.primary_color || '#4ade80'
+                    }}
+                  >
+                    {team1?.short_name || 'T1'}
+                  </div>
+                  <h3 className="font-chivo font-bold text-lg">{team1?.name || 'Team 1'}</h3>
+                  {match.innings1 && (
+                    <div className="mt-2">
+                      <div className="font-mono text-3xl font-bold text-primary">
+                        {match.innings1.runs}/{match.innings1.wickets}
+                      </div>
+                      <div className="text-sm text-muted-foreground">
+                        ({match.innings1.overs} overs)
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="text-center px-4">
+                  <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mx-auto">
+                    <span className="font-chivo font-bold text-xl">VS</span>
+                  </div>
+                  {match.toss_winner && (
+                    <div className="mt-2 text-xs text-muted-foreground">
+                      {teams[match.toss_winner]?.short_name} won toss, chose to {match.toss_decision}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex-1 text-center">
+                  <div 
+                    className="w-20 h-20 mx-auto rounded-full flex items-center justify-center text-2xl font-bold mb-3"
+                    style={{ 
+                      backgroundColor: (team2?.primary_color || '#3b82f6') + '20',
+                      color: team2?.primary_color || '#3b82f6'
+                    }}
+                  >
+                    {team2?.short_name || 'T2'}
+                  </div>
+                  <h3 className="font-chivo font-bold text-lg">{team2?.name || 'Team 2'}</h3>
+                  {match.innings2 && (
+                    <div className="mt-2">
+                      <div className="font-mono text-3xl font-bold">
+                        {match.innings2.runs}/{match.innings2.wickets}
+                      </div>
+                      <div className="text-sm text-muted-foreground">
+                        ({match.innings2.overs} overs)
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Result */}
+              {match.result_summary && (
+                <div className="mt-6 p-4 bg-primary/10 rounded-lg text-center">
+                  <Trophy className="w-6 h-6 text-primary mx-auto mb-2" />
+                  <p className="font-medium">{match.result_summary}</p>
+                  {match.man_of_match && (
+                    <p className="text-sm text-muted-foreground mt-1">
+                      Man of the Match: {match.man_of_match}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Venue */}
+              <div className="mt-6 pt-4 border-t border-border/50 flex items-center gap-2 text-muted-foreground">
+                <MapPin className="w-4 h-4" />
+                {match.venue}
+              </div>
+
+              {/* AI Prediction Button */}
+              {match.status !== 'completed' && (
+                <div className="mt-4">
+                  <Button 
+                    variant="outline" 
+                    onClick={fetchMatchPrediction}
+                    disabled={loadingPrediction}
+                    className="w-full"
+                    data-testid="ai-prediction-btn"
+                  >
+                    <Sparkles className="w-4 h-4 mr-2" />
+                    {loadingPrediction ? 'Getting AI Prediction...' : 'Get AI Match Prediction'}
+                  </Button>
+                  
+                  {matchPrediction && (
+                    <Card className="mt-4 bg-gradient-to-r from-primary/10 to-secondary/10 border-primary/30">
+                      <CardHeader className="pb-2">
+                        <CardTitle className="text-sm flex items-center gap-2">
+                          <Sparkles className="w-4 h-4 text-primary" />
+                          AI Match Prediction
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <p className="text-sm whitespace-pre-wrap">{matchPrediction.prediction}</p>
+                      </CardContent>
+                    </Card>
+                  )}
+                </div>
+              )}
+
+              {/* Actions */}
+              {canManageMatch && match.status !== 'completed' && (
+                <div className="mt-6 pt-4 border-t border-border/50 flex flex-wrap gap-3">
+                  {match.status === 'scheduled' && (
+                    <Button onClick={() => setStartDialogOpen(true)} className="neon-glow-green">
+                      <Play className="w-4 h-4 mr-2" />
+                      Start Match
+                    </Button>
+                  )}
+                  
+                  {match.status === 'live' && (
+                    <>
+                      <Button onClick={() => setScoreDialogOpen(true)}>
+                        <RefreshCw className="w-4 h-4 mr-2" />
+                        Update Score
+                      </Button>
+                      
+                      {match.innings1 && !match.innings2 && (
+                        <Button variant="outline" onClick={handleSwitchInnings} disabled={updating}>
+                          Switch Innings
+                        </Button>
+                      )}
+                      
+                      <Button variant="destructive" onClick={() => setEndDialogOpen(true)}>
+                        <Square className="w-4 h-4 mr-2" />
+                        End Match
+                      </Button>
+                    </>
+                  )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
 
         {/* Start Match Dialog */}
         <Dialog open={startDialogOpen} onOpenChange={setStartDialogOpen}>
