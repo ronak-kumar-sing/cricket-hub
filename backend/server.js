@@ -786,6 +786,33 @@ app.get('/api/tournaments/:tournamentId/matches', async (req, res) => {
 
 // ==================== TOURNAMENT MATCH ROUTES ====================
 
+// Get live matches (public)
+app.get('/api/matches/live', async (req, res) => {
+  try {
+    const matches = await TournamentMatch.find({ status: 'live' })
+      .sort({ scheduled_time: -1 })
+      .select('-_id -__v');
+    res.json(matches);
+  } catch (error) {
+    res.status(500).json({ detail: 'Failed to fetch live matches' });
+  }
+});
+
+// Get upcoming matches (public)
+app.get('/api/matches/upcoming', async (req, res) => {
+  try {
+    const matches = await TournamentMatch.find({ 
+      status: { $in: ['scheduled', 'pending'] }
+    })
+      .sort({ scheduled_time: 1 })
+      .limit(10)
+      .select('-_id -__v');
+    res.json(matches);
+  } catch (error) {
+    res.status(500).json({ detail: 'Failed to fetch upcoming matches' });
+  }
+});
+
 // Get all tournament matches (with optional tournament filter)
 app.get('/api/tournament-matches', async (req, res) => {
   try {
