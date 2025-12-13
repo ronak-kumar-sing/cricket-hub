@@ -23,7 +23,7 @@ import { Users, Plus, Search, Trophy, MapPin } from 'lucide-react';
 const API_URL = process.env.REACT_APP_BACKEND_URL;
 
 export default function TeamsPage() {
-  const { token, isAdmin } = useAuth();
+  const { token, isAdmin, isManager } = useAuth();
   const [teams, setTeams] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -95,7 +95,7 @@ export default function TeamsPage() {
             </p>
           </div>
           
-          {isAdmin && (
+          {(isAdmin || isManager) && (
             <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
               <DialogTrigger asChild>
                 <Button className="neon-glow-green" data-testid="create-team-btn">
@@ -271,7 +271,7 @@ export default function TeamsPage() {
               <p className="text-muted-foreground mb-4">
                 {searchQuery ? 'No teams match your search' : 'Get started by creating your first team'}
               </p>
-              {isAdmin && !searchQuery && (
+              {(isAdmin || isManager) && !searchQuery && (
                 <Button onClick={() => setDialogOpen(true)} className="neon-glow-green">
                   <Plus className="w-4 h-4 mr-2" />
                   Add Team

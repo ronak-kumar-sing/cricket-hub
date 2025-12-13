@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/ui/button';
+import LiveMatchCard from '../components/LiveMatchCard';
 import { 
   Trophy, 
   Users, 
@@ -199,50 +200,8 @@ export default function LandingPage() {
               <div className="relative">
                 <div className="absolute -inset-4 bg-gradient-to-r from-primary/20 via-secondary/20 to-neon-pink/20 rounded-2xl blur-xl" />
                 <div className="relative glass rounded-2xl p-6 space-y-4">
-                  {/* Live Match Card */}
-                  <div className="bg-surface/80 rounded-xl p-4 border border-border/50">
-                    <div className="flex items-center justify-between mb-4">
-                      <span className="flex items-center gap-2 text-xs text-neon-pink font-medium">
-                        <span className="w-2 h-2 rounded-full bg-neon-pink pulse-live" />
-                        LIVE
-                      </span>
-                      <span className="text-xs text-muted-foreground">T20 Match</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center text-white font-bold text-sm">MI</div>
-                        <div>
-                          <div className="font-medium">Mumbai Indians</div>
-                          <div className="font-mono text-2xl font-bold text-primary">186/4</div>
-                        </div>
-                      </div>
-                      <div className="text-center">
-                        <div className="text-xs text-muted-foreground mb-1">vs</div>
-                        <div className="text-sm font-medium">18.3 ov</div>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <div className="text-right">
-                          <div className="font-medium">Chennai Super Kings</div>
-                          <div className="font-mono text-2xl font-bold">142/8</div>
-                        </div>
-                        <div className="w-10 h-10 rounded-full bg-yellow-500 flex items-center justify-center text-black font-bold text-sm">CSK</div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Top Scorer */}
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="bg-surface/80 rounded-xl p-4 border border-border/50">
-                      <div className="text-xs text-muted-foreground mb-2">Top Scorer</div>
-                      <div className="font-medium">Rohit Sharma</div>
-                      <div className="font-mono text-xl font-bold text-primary">78* (52)</div>
-                    </div>
-                    <div className="bg-surface/80 rounded-xl p-4 border border-border/50">
-                      <div className="text-xs text-muted-foreground mb-2">Best Bowler</div>
-                      <div className="font-medium">Jasprit Bumrah</div>
-                      <div className="font-mono text-xl font-bold text-secondary">3/24</div>
-                    </div>
-                  </div>
+                  {/* Live Match Card - Dynamic Component */}
+                  <LiveMatchCard />
                 </div>
               </div>
             </div>

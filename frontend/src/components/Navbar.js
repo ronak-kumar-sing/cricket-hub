@@ -19,12 +19,13 @@ import {
   LogOut,
   Menu,
   X,
-  Shield
+  Shield,
+  Target
 } from 'lucide-react';
 import { useState } from 'react';
 
 export const Navbar = () => {
-  const { user, logout, isAdmin } = useAuth();
+  const { user, logout, isAdmin, isManager, isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -34,13 +35,26 @@ export const Navbar = () => {
     navigate('/');
   };
 
-  const navLinks = [
-    { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  // Public navigation links (available to everyone)
+  const publicNavLinks = [
     { path: '/teams', label: 'Teams', icon: Users },
     { path: '/players', label: 'Players', icon: Trophy },
+    { path: '/tournaments', label: 'Tournaments', icon: Target },
     { path: '/matches', label: 'Matches', icon: Calendar },
     { path: '/leaderboard', label: 'Leaderboard', icon: BarChart3 },
   ];
+
+  // Authenticated user links
+  const navLinks = isAuthenticated
+    ? [
+        { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+        ...publicNavLinks,
+      ]
+    : publicNavLinks;
+
+  if (isManager || isAdmin) {
+    navLinks.push({ path: '/manager', label: 'Manager', icon: Shield });
+  }
 
   if (isAdmin) {
     navLinks.push({ path: '/admin', label: 'Admin', icon: Shield });
@@ -53,7 +67,7 @@ export const Navbar = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="flex items-center justify-between h-16">
           {/* Logo */}
-          <Link to="/dashboard" className="flex items-center gap-2">
+          <Link to={isAuthenticated ? "/dashboard" : "/"} className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-md bg-primary flex items-center justify-center">
               <Trophy className="w-5 h-5 text-primary-foreground" />
             </div>
@@ -81,48 +95,61 @@ export const Navbar = () => {
             })}
           </div>
 
-          {/* User Menu */}
+          {/* User Menu / Auth Buttons */}
           <div className="flex items-center gap-4">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="relative h-9 w-9 rounded-full">
-                  <Avatar className="h-9 w-9">
-                    <AvatarImage src={user?.picture} alt={user?.name} />
-                    <AvatarFallback className="bg-primary text-primary-foreground">
-                      {user?.name?.charAt(0)?.toUpperCase() || 'U'}
-                    </AvatarFallback>
-                  </Avatar>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56 bg-surface border-border">
-                <div className="flex items-center gap-2 p-2">
-                  <Avatar className="h-8 w-8">
-                    <AvatarImage src={user?.picture} alt={user?.name} />
-                    <AvatarFallback className="bg-primary text-primary-foreground text-xs">
-                      {user?.name?.charAt(0)?.toUpperCase() || 'U'}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="flex flex-col">
-                    <span className="text-sm font-medium">{user?.name}</span>
-                    <span className="text-xs text-muted-foreground capitalize">{user?.role}</span>
-                  </div>
-                </div>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => navigate('/dashboard')} className="cursor-pointer">
-                  <LayoutDashboard className="w-4 h-4 mr-2" />
-                  Dashboard
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate('/settings')} className="cursor-pointer">
-                  <Settings className="w-4 h-4 mr-2" />
-                  Settings
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={handleLogout} className="cursor-pointer text-destructive">
-                  <LogOut className="w-4 h-4 mr-2" />
-                  Logout
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            {isAuthenticated ? (
+              <>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" className="relative h-9 w-9 rounded-full">
+                      <Avatar className="h-9 w-9">
+                        <AvatarImage src={user?.picture} alt={user?.name} />
+                        <AvatarFallback className="bg-primary text-primary-foreground">
+                          {user?.name?.charAt(0)?.toUpperCase() || 'U'}
+                        </AvatarFallback>
+                      </Avatar>
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-56 bg-surface border-border">
+                    <div className="flex items-center gap-2 p-2">
+                      <Avatar className="h-8 w-8">
+                        <AvatarImage src={user?.picture} alt={user?.name} />
+                        <AvatarFallback className="bg-primary text-primary-foreground text-xs">
+                          {user?.name?.charAt(0)?.toUpperCase() || 'U'}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="flex flex-col">
+                        <span className="text-sm font-medium">{user?.name}</span>
+                        <span className="text-xs text-muted-foreground capitalize">{user?.role}</span>
+                      </div>
+                    </div>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={() => navigate('/dashboard')} className="cursor-pointer">
+                      <LayoutDashboard className="w-4 h-4 mr-2" />
+                      Dashboard
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => navigate('/settings')} className="cursor-pointer">
+                      <Settings className="w-4 h-4 mr-2" />
+                      Settings
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={handleLogout} className="cursor-pointer text-destructive">
+                      <LogOut className="w-4 h-4 mr-2" />
+                      Logout
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </>
+            ) : (
+              <div className="flex items-center gap-2">
+                <Link to="/login">
+                  <Button variant="ghost" size="sm">Sign In</Button>
+                </Link>
+                <Link to="/register">
+                  <Button size="sm" className="neon-glow-green">Get Started</Button>
+                </Link>
+              </div>
+            )}
 
             {/* Mobile Menu Button */}
             <Button

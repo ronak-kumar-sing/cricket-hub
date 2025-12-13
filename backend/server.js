@@ -15,17 +15,39 @@ const { authenticate, requireAdmin, requireManagerOrAdmin, generateToken } = req
 const app = express();
 const server = http.createServer(app);
 
+// CORS Configuration - Allow specific origins for credentials
+const allowedOrigins = [
+  'http://localhost:3000',
+  'http://localhost:3001',
+  'http://127.0.0.1:3000',
+  'http://127.0.0.1:3001',
+  process.env.FRONTEND_URL || 'http://localhost:3000'
+].filter(Boolean);
+
 // Socket.IO setup
 const io = new Server(server, {
   cors: {
-    origin: '*',
+    origin: allowedOrigins,
     methods: ['GET', 'POST'],
-    credentials: true
+    credentials: true,
+    allowedHeaders: ['Content-Type', 'Authorization']
   }
 });
 
 // Middleware
-app.use(cors({ origin: '*', credentials: true }));
+app.use(cors({
+  origin: (origin, callback) => {
+    // Allow requests with no origin (like mobile apps or curl requests)
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      callback(new Error('CORS not allowed'));
+    }
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization']
+}));
 app.use(express.json());
 
 // Cookie parser middleware
@@ -764,7 +786,22 @@ app.get('/api/tournaments/:tournamentId/matches', async (req, res) => {
 
 // ==================== TOURNAMENT MATCH ROUTES ====================
 
-// Get match details
+// Get all tournament matches (with optional tournament filter)
+app.get('/api/tournament-matches', async (req, res) => {
+  try {
+    const { tournamentId } = req.query;
+    const query = tournamentId ? { tournament_id: tournamentId } : {};
+    
+    const matches = await TournamentMatch.find(query)
+      .sort({ scheduled_time: -1 })
+      .select('-_id -__v');
+    res.json({ matches });
+  } catch (error) {
+    res.status(500).json({ detail: 'Failed to fetch tournament matches' });
+  }
+});
+
+// Get match details by ID
 app.get('/api/tournament-matches/:matchId', async (req, res) => {
   try {
     const match = await TournamentMatch.findOne({ match_id: req.params.matchId }).select('-_id -__v');

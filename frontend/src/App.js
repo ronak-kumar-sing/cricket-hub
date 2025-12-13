@@ -15,6 +15,11 @@ import MatchesPage from "./pages/MatchesPage";
 import MatchDetailPage from "./pages/MatchDetailPage";
 import LeaderboardPage from "./pages/LeaderboardPage";
 import AdminPage from "./pages/AdminPage";
+import ManagerDashboard from "./pages/ManagerDashboard";
+import TournamentsPage from "./pages/TournamentsPage";
+import TournamentDetailPage from "./pages/TournamentDetailPage";
+import TournamentMatchPage from "./pages/TournamentMatchPage";
+import LiveScoringPage from "./pages/LiveScoringPage";
 import ProtectedRoute from "./components/ProtectedRoute";
 import "./App.css";
 
@@ -39,44 +44,33 @@ function AppRouter() {
           <Dashboard />
         </ProtectedRoute>
       } />
-      <Route path="/teams" element={
-        <ProtectedRoute>
-          <TeamsPage />
-        </ProtectedRoute>
-      } />
-      <Route path="/teams/:teamId" element={
-        <ProtectedRoute>
-          <TeamDetailPage />
-        </ProtectedRoute>
-      } />
-      <Route path="/players" element={
-        <ProtectedRoute>
-          <PlayersPage />
-        </ProtectedRoute>
-      } />
-      <Route path="/players/:playerId" element={
-        <ProtectedRoute>
-          <PlayerDetailPage />
-        </ProtectedRoute>
-      } />
-      <Route path="/matches" element={
-        <ProtectedRoute>
-          <MatchesPage />
-        </ProtectedRoute>
-      } />
-      <Route path="/matches/:matchId" element={
-        <ProtectedRoute>
-          <MatchDetailPage />
-        </ProtectedRoute>
-      } />
-      <Route path="/leaderboard" element={
-        <ProtectedRoute>
-          <LeaderboardPage />
-        </ProtectedRoute>
-      } />
+      <Route path="/teams" element={<TeamsPage />} />
+      <Route path="/teams/:teamId" element={<TeamDetailPage />} />
+      <Route path="/players" element={<PlayersPage />} />
+      <Route path="/players/:playerId" element={<PlayerDetailPage />} />
+      <Route path="/matches" element={<MatchesPage />} />
+      <Route path="/matches/:matchId" element={<MatchDetailPage />} />
+      <Route path="/leaderboard" element={<LeaderboardPage />} />
       <Route path="/admin" element={
         <ProtectedRoute requiredRole="admin">
           <AdminPage />
+        </ProtectedRoute>
+      } />
+      
+      {/* Manager Routes */}
+      <Route path="/manager" element={
+        <ProtectedRoute requiredRole="manager">
+          <ManagerDashboard />
+        </ProtectedRoute>
+      } />
+      
+      {/* Tournament Routes - Public for spectators */}
+      <Route path="/tournaments" element={<TournamentsPage />} />
+      <Route path="/tournaments/:tournamentId" element={<TournamentDetailPage />} />
+      <Route path="/tournament-matches/:matchId" element={<TournamentMatchPage />} />
+      <Route path="/live-scoring/:matchId" element={
+        <ProtectedRoute requiredRole="manager">
+          <LiveScoringPage />
         </ProtectedRoute>
       } />
       

@@ -29,7 +29,8 @@ import {
   Calendar,
   MapPin,
   Zap,
-  CheckCircle2
+  CheckCircle2,
+  Target
 } from 'lucide-react';
 
 const API_URL = process.env.REACT_APP_BACKEND_URL;
@@ -538,17 +539,39 @@ export default function TournamentDetailPage() {
                         {roundMatches[round].map((match) => {
                           const team1 = getTeamById(match.team1_id);
                           const team2 = getTeamById(match.team2_id);
+                          const matchLink = canManage && (match.status === 'scheduled' || match.status === 'live')
+                            ? `/live-scoring/${match.match_id}`
+                            : `/tournament-matches/${match.match_id}`;
                           
                           return (
-                            <Link key={match.match_id} to={`/tournament-matches/${match.match_id}`}>
+                            <Link key={match.match_id} to={matchLink}>
                               <Card className={`bg-muted/30 border-border/50 hover:border-primary/50 transition-all ${match.status === 'live' ? 'border-neon-pink/50' : ''}`}>
                                 <CardContent className="p-3">
-                                  {match.status === 'live' && (
-                                    <Badge className="bg-neon-pink/20 text-neon-pink border-neon-pink/50 mb-2 text-xs">
-                                      <span className="w-1.5 h-1.5 rounded-full bg-neon-pink mr-1.5 pulse-live" />
-                                      LIVE
-                                    </Badge>
-                                  )}
+                                  <div className="flex items-center justify-between mb-2">
+                                    {match.status === 'live' && (
+                                      <Badge className="bg-neon-pink/20 text-neon-pink border-neon-pink/50 text-xs">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-neon-pink mr-1.5 pulse-live" />
+                                        LIVE
+                                      </Badge>
+                                    )}
+                                    {match.status === 'scheduled' && canManage && (
+                                      <Badge variant="outline" className="text-xs">
+                                        <Target className="w-3 h-3 mr-1" />
+                                        Start
+                                      </Badge>
+                                    )}
+                                    {match.status === 'completed' && (
+                                      <Badge variant="outline" className="text-xs text-primary">
+                                        <CheckCircle2 className="w-3 h-3 mr-1" />
+                                        Done
+                                      </Badge>
+                                    )}
+                                    {match.status === 'pending' && (
+                                      <Badge variant="outline" className="text-xs text-muted-foreground">
+                                        Pending
+                                      </Badge>
+                                    )}
+                                  </div>
                                   <div className="space-y-2">
                                     <div className={`flex items-center justify-between p-2 rounded text-sm ${match.winner_id === match.team1_id ? 'bg-primary/20' : ''}`}>
                                       <span className="font-medium">{team1?.short_name || 'TBD'}</span>

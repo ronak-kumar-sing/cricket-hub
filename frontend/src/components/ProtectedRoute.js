@@ -34,8 +34,15 @@ export const ProtectedRoute = ({ children, requiredRole = null }) => {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  if (requiredRole && user?.role !== requiredRole) {
-    return <Navigate to="/dashboard" replace />;
+  if (requiredRole) {
+    // Allow admin to access manager routes
+    if (requiredRole === 'manager' && (user?.role === 'manager' || user?.role === 'admin')) {
+      return children;
+    }
+    // Strict role check for other cases
+    if (user?.role !== requiredRole && user?.role !== 'admin') {
+      return <Navigate to="/dashboard" replace />;
+    }
   }
 
   return children;
