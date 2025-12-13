@@ -46,8 +46,111 @@ import {
 
 const API_URL = process.env.REACT_APP_BACKEND_URL;
 
+// Helper function to format overs properly (e.g., 18.3 -> 18.3, not 0.2)
+const formatOvers = (overs) => {
+  if (!overs && overs !== 0) return '0.0';
+  if (typeof overs === 'string') overs = parseFloat(overs);
+  if (isNaN(overs)) return '0.0';
+  
+  const wholeOvers = Math.floor(overs);
+  const balls = Math.round((overs - wholeOvers) * 10);
+  return `${wholeOvers}.${balls}`;
+};
+
+// Helper to convert overs (e.g., 2.3) to total balls (e.g., 15)
+const oversToBalls = (overs) => {
+  if (!overs && overs !== 0) return 0;
+  const wholeOvers = Math.floor(overs);
+  const ballsInOver = Math.round((overs - wholeOvers) * 10);
+  return wholeOvers * 6 + ballsInOver;
+};
+
+// Helper to convert total balls to overs format (e.g., 15 -> 2.3)
+const ballsToOvers = (balls) => {
+  const wholeOvers = Math.floor(balls / 6);
+  const remainingBalls = balls % 6;
+  return wholeOvers + remainingBalls / 10;
+};
+
+// Add animation styles for score buttons - different animations for different actions
+const addAnimationStyle = () => {
+  const style = document.createElement('style');
+  style.textContent = `
+    /* Standard run animation - green pulse */
+    @keyframes runPulse {
+      0% { transform: scale(1); background-color: inherit; }
+      50% { transform: scale(1.15); }
+      100% { transform: scale(1); background-color: inherit; }
+    }
+    .animate-run {
+      animation: runPulse 0.3s ease-out;
+    }
+    
+    /* Four animation - blue wave with glow */
+    @keyframes fourWave {
+      0% { transform: scale(1) rotate(0deg); box-shadow: 0 0 0 rgba(59, 130, 246, 0); }
+      25% { transform: scale(1.2) rotate(-3deg); box-shadow: 0 0 20px rgba(59, 130, 246, 0.8); }
+      50% { transform: scale(1.25) rotate(3deg); box-shadow: 0 0 30px rgba(59, 130, 246, 1); }
+      75% { transform: scale(1.15) rotate(-2deg); box-shadow: 0 0 15px rgba(59, 130, 246, 0.6); }
+      100% { transform: scale(1) rotate(0deg); box-shadow: 0 0 0 rgba(59, 130, 246, 0); }
+    }
+    .animate-four {
+      animation: fourWave 0.5s ease-out;
+    }
+    
+    /* Six animation - purple explosion with bigger glow */
+    @keyframes sixExplosion {
+      0% { transform: scale(1); box-shadow: 0 0 0 rgba(147, 51, 234, 0); filter: brightness(1); }
+      30% { transform: scale(1.3); box-shadow: 0 0 40px rgba(147, 51, 234, 1); filter: brightness(1.3); }
+      50% { transform: scale(1.4); box-shadow: 0 0 60px rgba(147, 51, 234, 1), 0 0 100px rgba(236, 72, 153, 0.5); filter: brightness(1.5); }
+      100% { transform: scale(1); box-shadow: 0 0 0 rgba(147, 51, 234, 0); filter: brightness(1); }
+    }
+    .animate-six {
+      animation: sixExplosion 0.6s ease-out;
+    }
+    
+    /* Wicket animation - red shake */
+    @keyframes wicketShake {
+      0%, 100% { transform: translateX(0) scale(1); box-shadow: 0 0 0 rgba(239, 68, 68, 0); }
+      10%, 30%, 50%, 70%, 90% { transform: translateX(-4px) scale(1.05); }
+      20%, 40%, 60%, 80% { transform: translateX(4px) scale(1.05); }
+      50% { box-shadow: 0 0 30px rgba(239, 68, 68, 0.8); }
+    }
+    .animate-wicket {
+      animation: wicketShake 0.5s ease-out;
+    }
+    
+    /* Extras animation - yellow bounce */
+    @keyframes extrasBounce {
+      0%, 100% { transform: translateY(0) scale(1); box-shadow: 0 0 0 rgba(234, 179, 8, 0); }
+      25% { transform: translateY(-8px) scale(1.1); box-shadow: 0 0 15px rgba(234, 179, 8, 0.6); }
+      50% { transform: translateY(0) scale(1.05); }
+      75% { transform: translateY(-4px) scale(1.08); box-shadow: 0 0 10px rgba(234, 179, 8, 0.4); }
+    }
+    .animate-extras {
+      animation: extrasBounce 0.4s ease-out;
+    }
+    
+    /* Dot ball animation - subtle fade */
+    @keyframes dotFade {
+      0% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.6; transform: scale(0.95); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+    .animate-dot {
+      animation: dotFade 0.2s ease-out;
+    }
+  `;
+  document.head.appendChild(style);
+};
+
 export default function LiveScoringPage() {
   const { matchId } = useParams();
+  
+  // Initialize animation styles on mount
+  useEffect(() => {
+    addAnimationStyle();
+  }, []);
   const navigate = useNavigate();
   const { token, user, isAdmin, isManager } = useAuth();
   const [match, setMatch] = useState(null);
@@ -63,6 +166,7 @@ export default function LiveScoringPage() {
   const [newMessage, setNewMessage] = useState('');
   const [viewerCount, setViewerCount] = useState(0);
   const messagesEndRef = useRef(null);
+  const [animatingButton, setAnimatingButton] = useState(null);
   
   // Dialog states
   const [startDialogOpen, setStartDialogOpen] = useState(false);
@@ -77,6 +181,28 @@ export default function LiveScoringPage() {
     result_summary: '',
     man_of_match: ''
   });
+  
+  // Helper to get animation class based on button type
+  const getAnimationClass = (buttonId) => {
+    if (!buttonId || animatingButton !== buttonId) return '';
+    if (buttonId === 'button-4') return 'animate-four';
+    if (buttonId === 'button-6') return 'animate-six';
+    if (buttonId === 'button-wicket') return 'animate-wicket';
+    if (buttonId === 'button-0') return 'animate-dot';
+    if (buttonId.includes('wide') || buttonId.includes('noball') || buttonId.includes('bye')) return 'animate-extras';
+    return 'animate-run';
+  };
+  
+  // Helper to add animation to button with variable duration
+  const animateButton = (buttonId) => {
+    setAnimatingButton(buttonId);
+    // Different durations for different animations
+    let duration = 300;
+    if (buttonId === 'button-4') duration = 500;
+    if (buttonId === 'button-6') duration = 600;
+    if (buttonId === 'button-wicket') duration = 500;
+    setTimeout(() => setAnimatingButton(null), duration);
+  };
 
   // Initialize Socket.IO
   useEffect(() => {
@@ -232,8 +358,11 @@ export default function LiveScoringPage() {
     }
   };
 
-  const handleQuickScore = async (runs, isWicket = false, extras = 0) => {
+  const handleQuickScore = async (runs, isWicket = false, extras = 0, buttonId = null) => {
     if (!match) return;
+    
+    // Trigger animation based on action type
+    if (buttonId) animateButton(buttonId);
     
     const inningsData = currentInnings === 2 ? match.innings2 : match.innings1;
     if (!inningsData) return;
@@ -242,9 +371,10 @@ export default function LiveScoringPage() {
     const newWickets = inningsData.wickets + (isWicket ? 1 : 0);
     // Only add a ball for legal deliveries (not for Wide/No Ball which have extras)
     const ballsToAdd = extras > 0 ? 0 : 1;
-    const currentBalls = Math.round(inningsData.overs * 6);
+    // Use proper conversion: overs like 2.3 means 2 overs + 3 balls = 15 balls
+    const currentBalls = oversToBalls(inningsData.overs);
     const newBalls = currentBalls + ballsToAdd;
-    const newOvers = Math.floor(newBalls / 6) + (newBalls % 6) / 10;
+    const newOvers = ballsToOvers(newBalls);
     const newExtras = inningsData.extras + extras;
 
     setUpdating(true);
@@ -261,6 +391,7 @@ export default function LiveScoringPage() {
         },
         { headers, withCredentials: true }
       );
+      // No toast - animations provide feedback
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Failed to update score');
     } finally {
@@ -446,7 +577,7 @@ export default function LiveScoringPage() {
                             {innings1.runs}/{innings1.wickets}
                           </p>
                           <p className="text-muted-foreground">
-                            ({innings1.overs} ov)
+                            ({formatOvers(innings1.overs)} ov)
                           </p>
                         </div>
                       ) : match.innings2?.batting_team_id === match.team1_id ? (
@@ -455,7 +586,7 @@ export default function LiveScoringPage() {
                             {innings2.runs}/{innings2.wickets}
                           </p>
                           <p className="text-muted-foreground">
-                            ({innings2.overs} ov)
+                            ({formatOvers(innings2.overs)} ov)
                           </p>
                         </div>
                       ) : (
@@ -488,7 +619,7 @@ export default function LiveScoringPage() {
                             {innings1.runs}/{innings1.wickets}
                           </p>
                           <p className="text-muted-foreground">
-                            ({innings1.overs} ov)
+                            ({formatOvers(innings1.overs)} ov)
                           </p>
                         </div>
                       ) : match.innings2?.batting_team_id === match.team2_id ? (
@@ -497,7 +628,7 @@ export default function LiveScoringPage() {
                             {innings2.runs}/{innings2.wickets}
                           </p>
                           <p className="text-muted-foreground">
-                            ({innings2.overs} ov)
+                            ({formatOvers(innings2.overs)} ov)
                           </p>
                         </div>
                       ) : (
@@ -545,8 +676,8 @@ export default function LiveScoringPage() {
                           <Button
                             key={runs}
                             variant={runs === 4 || runs === 6 ? "default" : "outline"}
-                            className={`h-14 text-xl font-bold ${runs === 4 ? 'bg-blue-600 hover:bg-blue-700' : runs === 6 ? 'bg-purple-600 hover:bg-purple-700' : ''}`}
-                            onClick={() => handleQuickScore(runs)}
+                            className={`h-14 text-xl font-bold ${runs === 4 ? 'bg-blue-600 hover:bg-blue-700' : runs === 6 ? 'bg-purple-600 hover:bg-purple-700' : ''} ${getAnimationClass(`button-${runs}`)}`}
+                            onClick={() => handleQuickScore(runs, false, 0, `button-${runs}`)}
                             disabled={updating}
                           >
                             {runs}
@@ -561,8 +692,8 @@ export default function LiveScoringPage() {
                         <Label className="text-sm text-muted-foreground mb-3 block">Wicket</Label>
                         <Button
                           variant="destructive"
-                          className="w-full h-14 text-lg font-bold"
-                          onClick={() => handleQuickScore(0, true)}
+                          className={`w-full h-14 text-lg font-bold ${getAnimationClass('button-wicket')}`}
+                          onClick={() => handleQuickScore(0, true, 0, 'button-wicket')}
                           disabled={updating}
                         >
                           <CircleDot className="w-5 h-5 mr-2" />
@@ -574,24 +705,24 @@ export default function LiveScoringPage() {
                         <div className="grid grid-cols-3 gap-2">
                           <Button
                             variant="secondary"
-                            className="h-14"
-                            onClick={() => handleQuickScore(0, false, 1)}
+                            className={`h-14 ${getAnimationClass('button-wide')}`}
+                            onClick={() => handleQuickScore(0, false, 1, 'button-wide')}
                             disabled={updating}
                           >
                             Wide
                           </Button>
                           <Button
                             variant="secondary"
-                            className="h-14"
-                            onClick={() => handleQuickScore(0, false, 1)}
+                            className={`h-14 ${getAnimationClass('button-noball')}`}
+                            onClick={() => handleQuickScore(0, false, 1, 'button-noball')}
                             disabled={updating}
                           >
                             No Ball
                           </Button>
                           <Button
                             variant="secondary"
-                            className="h-14"
-                            onClick={() => handleQuickScore(0, false, 1)}
+                            className={`h-14 ${getAnimationClass('button-bye')}`}
+                            onClick={() => handleQuickScore(0, false, 1, 'button-bye')}
                             disabled={updating}
                           >
                             Bye
@@ -787,7 +918,7 @@ export default function LiveScoringPage() {
                   <SelectContent>
                     <SelectItem value={match.team1_id}>{team1?.name || 'Team 1'}</SelectItem>
                     <SelectItem value={match.team2_id}>{team2?.name || 'Team 2'}</SelectItem>
-                    <SelectItem value="">No Result / Tie</SelectItem>
+                    <SelectItem value="tie">No Result / Tie</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

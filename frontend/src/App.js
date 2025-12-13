@@ -9,10 +9,6 @@ import AuthCallback from "./pages/AuthCallback";
 import Dashboard from "./pages/Dashboard";
 import TeamsPage from "./pages/TeamsPage";
 import TeamDetailPage from "./pages/TeamDetailPage";
-import PlayersPage from "./pages/PlayersPage";
-import PlayerDetailPage from "./pages/PlayerDetailPage";
-import MatchesPage from "./pages/MatchesPage";
-import MatchDetailPage from "./pages/MatchDetailPage";
 import LeaderboardPage from "./pages/LeaderboardPage";
 import AdminPage from "./pages/AdminPage";
 import ManagerDashboard from "./pages/ManagerDashboard";
@@ -46,10 +42,6 @@ function AppRouter() {
       } />
       <Route path="/teams" element={<TeamsPage />} />
       <Route path="/teams/:teamId" element={<TeamDetailPage />} />
-      <Route path="/players" element={<PlayersPage />} />
-      <Route path="/players/:playerId" element={<PlayerDetailPage />} />
-      <Route path="/matches" element={<MatchesPage />} />
-      <Route path="/matches/:matchId" element={<MatchDetailPage />} />
       <Route path="/leaderboard" element={<LeaderboardPage />} />
       <Route path="/admin" element={
         <ProtectedRoute requiredRole="admin">

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import axios from 'axios';
 
 const TEAM_COLORS = {
@@ -10,6 +11,8 @@ const TEAM_COLORS = {
   'Punjab Kings': 'bg-rose-600',
   'Rajasthan Royals': 'bg-pink-600',
   'Sunrisers Hyderabad': 'bg-orange-600',
+  'Gujarat Titans': 'bg-gray-700',
+  'Lucknow Super Giants': 'bg-cyan-600',
 };
 
 const TEAM_ABBR = {
@@ -21,80 +24,92 @@ const TEAM_ABBR = {
   'Punjab Kings': 'PBKS',
   'Rajasthan Royals': 'RR',
   'Sunrisers Hyderabad': 'SRH',
+  'Gujarat Titans': 'GT',
+  'Lucknow Super Giants': 'LSG',
 };
 
 // Mock data for when no live matches are available
 const MOCK_MATCH = {
-  status: 'live',
-  sportType: 'T20',
-  teams: [
-    { name: 'Mumbai Indians', _id: 'mock1' },
-    { name: 'Chennai Super Kings', _id: 'mock2' }
-  ],
-  score: {
-    team1: { runs: 186, wickets: 4, overs: 18, balls: 3 },
-    team2: { runs: 142, wickets: 8, overs: 17, balls: 2 }
-  },
-  topBatter: { name: 'Rohit Sharma', runs: 78, balls: 52 },
-  bestBowler: { name: 'Jasprit Bumrah', wickets: 3, runs: 24 }
+  status: 'demo',
+  isMock: true,
+  team1_name: 'Mumbai Indians',
+  team2_name: 'Chennai Super Kings',
+  innings1: { runs: 186, wickets: 4, overs: 18.3 },
+  innings2: { runs: 142, wickets: 8, overs: 17.2 },
+  overs: 20
 };
 
 export default function LiveMatchCard() {
   const [liveMatch, setLiveMatch] = useState(null);
+  const [teams, setTeams] = useState({});
   const [loading, setLoading] = useState(true);
-  const [useMockData, setUseMockData] = useState(false);
 
   useEffect(() => {
     const fetchLiveMatch = async () => {
       try {
         setLoading(true);
 
-        // Fetch all tournaments (without credentials for public access)
-        const tournamentsResponse = await axios.get(
-          `${process.env.REACT_APP_BACKEND_URL}/api/tournaments`
+        // First try to get live matches directly
+        const liveResponse = await axios.get(
+          `${process.env.REACT_APP_BACKEND_URL}/api/matches/live`
         );
 
-        if (!tournamentsResponse.data?.tournaments?.length) {
-          // No tournaments found, use mock data
-          setUseMockData(true);
-          setLiveMatch(MOCK_MATCH);
-          setLoading(false);
-          return;
-        }
-
-        // Find a live tournament or use the first one
-        const liveTournament = tournamentsResponse.data.tournaments.find(t => t.status === 'live');
-        const tournament = liveTournament || tournamentsResponse.data.tournaments[0];
-
-        // Fetch matches for this tournament
-        const matchesResponse = await axios.get(
-          `${process.env.REACT_APP_BACKEND_URL}/api/tournament-matches?tournamentId=${tournament.tournament_id || tournament._id}`
-        );
-
-        if (matchesResponse.data?.matches?.length > 0) {
-          // Find a live match (status: 'live')
-          const live = matchesResponse.data.matches.find(m => m.status === 'live');
-          const match = live || matchesResponse.data.matches[0];
-
+        if (liveResponse.data?.length > 0) {
+          const match = liveResponse.data[0];
           setLiveMatch(match);
-          setUseMockData(false);
+          
+          // Fetch team details
+          await fetchTeamDetails(match.team1_id, match.team2_id);
         } else {
-          // No matches found, use mock data
-          setUseMockData(true);
-          setLiveMatch(MOCK_MATCH);
+          // No live matches, try to get the most recent tournament match
+          const tournamentsResponse = await axios.get(
+            `${process.env.REACT_APP_BACKEND_URL}/api/tournaments`
+          );
+
+          const tournaments = tournamentsResponse.data || [];
+          const liveTournament = tournaments.find(t => t.status === 'live');
+          
+          if (liveTournament) {
+            const matchesResponse = await axios.get(
+              `${process.env.REACT_APP_BACKEND_URL}/api/tournament-matches?tournamentId=${liveTournament.tournament_id}`
+            );
+            
+            if (matchesResponse.data?.matches?.length > 0) {
+              const liveOrFirst = matchesResponse.data.matches.find(m => m.status === 'live') 
+                || matchesResponse.data.matches[0];
+              setLiveMatch(liveOrFirst);
+              await fetchTeamDetails(liveOrFirst.team1_id, liveOrFirst.team2_id);
+            } else {
+              setLiveMatch(MOCK_MATCH);
+            }
+          } else {
+            setLiveMatch(MOCK_MATCH);
+          }
         }
       } catch (err) {
         console.error('Error fetching live match:', err);
-        // Fall back to mock data on error
-        setUseMockData(true);
         setLiveMatch(MOCK_MATCH);
       } finally {
         setLoading(false);
       }
     };
 
+    const fetchTeamDetails = async (team1Id, team2Id) => {
+      try {
+        const teamsResponse = await axios.get(
+          `${process.env.REACT_APP_BACKEND_URL}/api/teams`
+        );
+        const teamsMap = {};
+        teamsResponse.data?.forEach(t => {
+          teamsMap[t.team_id] = t;
+        });
+        setTeams(teamsMap);
+      } catch (err) {
+        console.error('Error fetching teams:', err);
+      }
+    };
+
     fetchLiveMatch();
-    // Poll for updates every 10 seconds
     const interval = setInterval(fetchLiveMatch, 10000);
     return () => clearInterval(interval);
   }, []);
@@ -119,44 +134,67 @@ export default function LiveMatchCard() {
     );
   }
 
-  const team1 = liveMatch.teams[0];
-  const team2 = liveMatch.teams[1];
-  const scoreTeam1 = liveMatch.score?.team1 || {};
-  const scoreTeam2 = liveMatch.score?.team2 || {};
+  // Handle both real match data and mock data
+  const isMock = liveMatch.isMock;
+  const team1 = isMock ? { name: liveMatch.team1_name } : teams[liveMatch.team1_id] || { name: liveMatch.team1_id };
+  const team2 = isMock ? { name: liveMatch.team2_name } : teams[liveMatch.team2_id] || { name: liveMatch.team2_id };
+  
+  const innings1 = liveMatch.innings1 || {};
+  const innings2 = liveMatch.innings2 || {};
 
-  const team1Abbr = TEAM_ABBR[team1.name] || team1.name.substring(0, 3).toUpperCase();
-  const team2Abbr = TEAM_ABBR[team2.name] || team2.name.substring(0, 3).toUpperCase();
+  const team1Name = team1?.name || team1?.short_name || 'Team 1';
+  const team2Name = team2?.name || team2?.short_name || 'Team 2';
+  
+  const team1Abbr = TEAM_ABBR[team1Name] || team1?.short_name || team1Name.substring(0, 3).toUpperCase();
+  const team2Abbr = TEAM_ABBR[team2Name] || team2?.short_name || team2Name.substring(0, 3).toUpperCase();
 
-  const team1Color = TEAM_COLORS[team1.name] || 'bg-blue-600';
-  const team2Color = TEAM_COLORS[team2.name] || 'bg-yellow-500';
+  const team1Color = TEAM_COLORS[team1Name] || (team1?.primary_color ? `bg-[${team1.primary_color}]` : 'bg-blue-600');
+  const team2Color = TEAM_COLORS[team2Name] || (team2?.primary_color ? `bg-[${team2.primary_color}]` : 'bg-yellow-500');
 
   const isLive = liveMatch.status === 'live';
-  const overs = scoreTeam1.overs ? `${scoreTeam1.overs}.${scoreTeam1.balls || 0}` : '0.0';
+  const overs = innings1.overs ? parseFloat(innings1.overs).toFixed(1) : '0.0';
+
+  const CardWrapper = ({ children }) => {
+    if (isMock) {
+      return <div className="bg-surface/80 rounded-xl p-4 border border-border/50">{children}</div>;
+    }
+    return (
+      <Link 
+        to={`/tournament-matches/${liveMatch.match_id}`}
+        className="bg-surface/80 rounded-xl p-4 border border-border/50 block hover:border-primary/50 transition-colors"
+      >
+        {children}
+      </Link>
+    );
+  };
 
   return (
-    <div className="bg-surface/80 rounded-xl p-4 border border-border/50">
+    <CardWrapper>
       <div className="flex items-center justify-between mb-4">
         <span className="flex items-center gap-2 text-xs font-medium">
-          <span className={`w-2 h-2 rounded-full ${isLive ? 'bg-neon-pink' : 'bg-muted-foreground'} ${isLive ? 'pulse-live' : ''}`} />
+          <span className={`w-2 h-2 rounded-full ${isLive ? 'bg-neon-pink' : isMock ? 'bg-muted-foreground' : 'bg-muted-foreground'} ${isLive ? 'pulse-live' : ''}`} />
           <span className={isLive ? 'text-neon-pink' : 'text-muted-foreground'}>
-            {isLive ? 'LIVE' : liveMatch.status?.toUpperCase() || 'SCHEDULED'}
+            {isLive ? 'LIVE' : isMock ? 'DEMO' : liveMatch.status?.toUpperCase() || 'SCHEDULED'}
           </span>
         </span>
         <span className="text-xs text-muted-foreground">
-          {liveMatch.sportType || 'Cricket'} Match
+          {liveMatch.overs || 20} Overs Match
         </span>
       </div>
 
       <div className="flex items-center justify-between">
         {/* Team 1 */}
         <div className="flex items-center gap-3">
-          <div className={`w-10 h-10 rounded-full ${team1Color} flex items-center justify-center text-white font-bold text-sm`}>
+          <div 
+            className={`w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-sm ${team1Color}`}
+            style={team1?.primary_color ? { backgroundColor: team1.primary_color } : {}}
+          >
             {team1Abbr}
           </div>
           <div>
-            <div className="font-medium text-sm">{team1.name}</div>
+            <div className="font-medium text-sm truncate max-w-[100px]">{team1Name}</div>
             <div className="font-mono text-2xl font-bold text-primary">
-              {scoreTeam1.runs || 0}/{scoreTeam1.wickets || 0}
+              {innings1.runs || 0}/{innings1.wickets || 0}
             </div>
           </div>
         </div>
@@ -169,39 +207,32 @@ export default function LiveMatchCard() {
 
         {/* Team 2 */}
         <div className="flex items-center gap-3 flex-row-reverse">
-          <div className={`w-10 h-10 rounded-full ${team2Color} flex items-center justify-center text-black font-bold text-sm`}>
+          <div 
+            className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm ${team2Color}`}
+            style={team2?.primary_color ? { backgroundColor: team2.primary_color, color: '#000' } : { color: '#000' }}
+          >
             {team2Abbr}
           </div>
           <div className="text-right">
-            <div className="font-medium text-sm">{team2.name}</div>
+            <div className="font-medium text-sm truncate max-w-[100px]">{team2Name}</div>
             <div className="font-mono text-2xl font-bold">
-              {scoreTeam2.runs || 0}/{scoreTeam2.wickets || 0}
+              {innings2.runs || 0}/{innings2.wickets || 0}
             </div>
           </div>
         </div>
       </div>
 
-      {/* Stats Row */}
-      <div className="grid grid-cols-2 gap-4 mt-4 pt-4 border-t border-border/30">
-        <div>
-          <div className="text-xs text-muted-foreground mb-1">Top Scorer</div>
-          <div className="font-medium text-sm truncate">
-            {liveMatch.topBatter?.name || 'N/A'}
-          </div>
-          <div className="font-mono text-lg font-bold text-primary">
-            {liveMatch.topBatter?.runs || 0}* ({liveMatch.topBatter?.balls || 0})
-          </div>
+      {/* Match Info */}
+      {liveMatch.current_innings && (
+        <div className="mt-4 pt-3 border-t border-border/30 text-center text-sm text-muted-foreground">
+          {liveMatch.current_innings === 1 
+            ? `${team1Name} batting`
+            : liveMatch.innings1?.runs 
+              ? `${team2Name} need ${(liveMatch.innings1.runs + 1) - (innings2.runs || 0)} runs`
+              : `${team2Name} batting`
+          }
         </div>
-        <div>
-          <div className="text-xs text-muted-foreground mb-1">Best Bowler</div>
-          <div className="font-medium text-sm truncate">
-            {liveMatch.bestBowler?.name || 'N/A'}
-          </div>
-          <div className="font-mono text-lg font-bold text-secondary">
-            {liveMatch.bestBowler?.wickets || 0}/{liveMatch.bestBowler?.runs || 0}
-          </div>
-        </div>
-      </div>
-    </div>
+      )}
+    </CardWrapper>
   );
 }

@@ -357,10 +357,6 @@ export default function ManagerDashboard() {
               <Users className="w-4 h-4" />
               Teams
             </TabsTrigger>
-            <TabsTrigger value="players" className="flex items-center gap-2">
-              <User className="w-4 h-4" />
-              Players
-            </TabsTrigger>
             <TabsTrigger value="tournaments" className="flex items-center gap-2">
               <Trophy className="w-4 h-4" />
               Tournaments

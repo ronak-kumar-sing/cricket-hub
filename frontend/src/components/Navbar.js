@@ -38,9 +38,7 @@ export const Navbar = () => {
   // Public navigation links (available to everyone)
   const publicNavLinks = [
     { path: '/teams', label: 'Teams', icon: Users },
-    { path: '/players', label: 'Players', icon: Trophy },
     { path: '/tournaments', label: 'Tournaments', icon: Target },
-    { path: '/matches', label: 'Matches', icon: Calendar },
     { path: '/leaderboard', label: 'Leaderboard', icon: BarChart3 },
   ];
 
