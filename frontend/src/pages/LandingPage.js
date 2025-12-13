@@ -3,12 +3,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/ui/button';
 import LiveMatchCard from '../components/LiveMatchCard';
-import { 
-  Trophy, 
-  Users, 
-  Calendar, 
-  BarChart3, 
-  Zap, 
+import {
+  Trophy,
+  Users,
+  Calendar,
+  BarChart3,
+  Zap,
   Shield,
   ChevronRight,
   Play,
@@ -120,10 +120,10 @@ export default function LandingPage() {
       <section ref={heroRef} className="relative pt-32 pb-20 px-4 sm:px-6 overflow-hidden">
         {/* Background */}
         <div className="absolute inset-0 z-0">
-          <div 
+          <div
             className="absolute inset-0 bg-cover bg-center opacity-20"
-            style={{ 
-              backgroundImage: `url('https://images.unsplash.com/photo-1709134800864-15d9d04bc1f2?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzl8MHwxfHNlYXJjaHwyfHxjcmlja2V0JTIwcGxheWVyJTIwYWN0aW9uJTIwc3RhZGl1bXxlbnwwfHx8fDE3NjU1NDIwNTJ8MA&ixlib=rb-4.1.0&q=85')` 
+            style={{
+              backgroundImage: `url('https://images.unsplash.com/photo-1709134800864-15d9d04bc1f2?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzl8MHwxfHNlYXJjaHwyfHxjcmlja2V0JTIwcGxheWVyJTIwYWN0aW9uJTIwc3RhZGl1bXxlbnwwfHx8fDE3NjU1NDIwNTJ8MA&ixlib=rb-4.1.0&q=85')`
             }}
           />
           <div className="absolute inset-0 bg-gradient-to-b from-background via-background/80 to-background" />
@@ -132,7 +132,7 @@ export default function LandingPage() {
         <div className="relative z-10 max-w-7xl mx-auto">
           <div className="grid lg:grid-cols-2 gap-12 items-center">
             <div className="space-y-8">
-              <div 
+              <div
                 id="hero-badge"
                 data-animate
                 className={`inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 border border-primary/20 text-primary text-sm font-medium transition-all duration-700 ${isVisible['hero-badge'] ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}
@@ -140,8 +140,8 @@ export default function LandingPage() {
                 <Zap className="w-4 h-4" />
                 Real-time Cricket League Management
               </div>
-              
-              <h1 
+
+              <h1
                 id="hero-title"
                 data-animate
                 className={`font-chivo font-black text-4xl sm:text-5xl lg:text-6xl leading-tight transition-all duration-700 delay-100 ${isVisible['hero-title'] ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}
@@ -150,8 +150,8 @@ export default function LandingPage() {
                 <span className="block text-primary">Cricket League</span>
                 Like a Pro
               </h1>
-              
-              <p 
+
+              <p
                 id="hero-desc"
                 data-animate
                 className={`text-lg text-muted-foreground max-w-lg transition-all duration-700 delay-200 ${isVisible['hero-desc'] ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}
@@ -159,7 +159,7 @@ export default function LandingPage() {
                 The ultimate platform for managing local cricket leagues. Track scores in real-time, manage teams and players, and keep your fans engaged.
               </p>
 
-              <div 
+              <div
                 id="hero-buttons"
                 data-animate
                 className={`flex flex-col sm:flex-row gap-4 transition-all duration-700 delay-300 ${isVisible['hero-buttons'] ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}
@@ -177,7 +177,7 @@ export default function LandingPage() {
               </div>
 
               {/* Stats */}
-              <div 
+              <div
                 id="hero-stats"
                 data-animate
                 className={`grid grid-cols-2 sm:grid-cols-4 gap-6 pt-8 border-t border-border/50 transition-all duration-700 delay-400 ${isVisible['hero-stats'] ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}
@@ -192,7 +192,7 @@ export default function LandingPage() {
             </div>
 
             {/* Hero Image/Card */}
-            <div 
+            <div
               id="hero-visual"
               data-animate
               className={`relative hidden lg:block transition-all duration-1000 delay-300 ${isVisible['hero-visual'] ? 'opacity-100 translate-x-0' : 'opacity-0 translate-x-8'}`}
@@ -212,7 +212,7 @@ export default function LandingPage() {
       {/* Features Section */}
       <section className="py-20 px-4 sm:px-6 relative">
         <div className="max-w-7xl mx-auto">
-          <div 
+          <div
             id="features-header"
             data-animate
             className={`text-center mb-16 transition-all duration-700 ${isVisible['features-header'] ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}
@@ -252,7 +252,7 @@ export default function LandingPage() {
       {/* CTA Section */}
       <section className="py-20 px-4 sm:px-6 relative">
         <div className="max-w-4xl mx-auto">
-          <div 
+          <div
             id="cta-section"
             data-animate
             className={`relative overflow-hidden rounded-2xl transition-all duration-700 ${isVisible['cta-section'] ? 'opacity-100 scale-100' : 'opacity-0 scale-95'}`}

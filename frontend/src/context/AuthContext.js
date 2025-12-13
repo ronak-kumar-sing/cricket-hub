@@ -89,25 +89,46 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const loginWithGoogle = () => {
-    const redirectUrl = window.location.origin + '/dashboard';
-    window.location.href = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`;
+  const loginWithGoogle = async () => {
+    try {
+      // Initialize Google Sign-In
+      if (!window.google) {
+        console.error('Google Sign-In library not loaded');
+        return;
+      }
+
+      window.google.accounts.id.initialize({
+        client_id: process.env.REACT_APP_GOOGLE_CLIENT_ID,
+        callback: handleGoogleCallback
+      });
+
+      window.google.accounts.id.renderButton(
+        document.getElementById('google-signin-button'),
+        { theme: 'outline', size: 'large' }
+      );
+
+      window.google.accounts.id.prompt();
+    } catch (error) {
+      console.error('Google login error:', error);
+    }
   };
 
-  const processOAuthCallback = async (sessionId) => {
+  const handleGoogleCallback = async (response) => {
     try {
-      const response = await axios.post(`${API_URL}/api/auth/session`, {
-        session_id: sessionId
-      }, {
-        withCredentials: true
+      const { credential } = response;
+      
+      const authResponse = await axios.post(`${API_URL}/api/auth/google/callback`, {
+        id_token: credential
       });
-      setUser(response.data.user);
-      return { success: true, user: response.data.user };
+
+      const { access_token, user: userData } = authResponse.data;
+      localStorage.setItem('auth_token', access_token);
+      setToken(access_token);
+      setUser(userData);
+      
+      window.location.href = '/dashboard';
     } catch (error) {
-      return { 
-        success: false, 
-        error: error.response?.data?.detail || 'OAuth failed' 
-      };
+      console.error('Google OAuth callback error:', error);
     }
   };
 
@@ -134,7 +155,7 @@ export const AuthProvider = ({ children }) => {
     register,
     logout,
     loginWithGoogle,
-    processOAuthCallback,
+    handleGoogleCallback,
     checkAuth,
     isAuthenticated: !!user,
     isAdmin: user?.role === 'admin',

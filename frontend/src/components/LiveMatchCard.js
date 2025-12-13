@@ -57,7 +57,7 @@ export default function LiveMatchCard() {
         if (liveResponse.data?.length > 0) {
           const match = liveResponse.data[0];
           setLiveMatch(match);
-          
+
           // Fetch team details
           await fetchTeamDetails(match.team1_id, match.team2_id);
         } else {
@@ -68,14 +68,14 @@ export default function LiveMatchCard() {
 
           const tournaments = tournamentsResponse.data || [];
           const liveTournament = tournaments.find(t => t.status === 'live');
-          
+
           if (liveTournament) {
             const matchesResponse = await axios.get(
               `${process.env.REACT_APP_BACKEND_URL}/api/tournament-matches?tournamentId=${liveTournament.tournament_id}`
             );
-            
+
             if (matchesResponse.data?.matches?.length > 0) {
-              const liveOrFirst = matchesResponse.data.matches.find(m => m.status === 'live') 
+              const liveOrFirst = matchesResponse.data.matches.find(m => m.status === 'live')
                 || matchesResponse.data.matches[0];
               setLiveMatch(liveOrFirst);
               await fetchTeamDetails(liveOrFirst.team1_id, liveOrFirst.team2_id);
@@ -138,13 +138,13 @@ export default function LiveMatchCard() {
   const isMock = liveMatch.isMock;
   const team1 = isMock ? { name: liveMatch.team1_name } : teams[liveMatch.team1_id] || { name: liveMatch.team1_id };
   const team2 = isMock ? { name: liveMatch.team2_name } : teams[liveMatch.team2_id] || { name: liveMatch.team2_id };
-  
+
   const innings1 = liveMatch.innings1 || {};
   const innings2 = liveMatch.innings2 || {};
 
   const team1Name = team1?.name || team1?.short_name || 'Team 1';
   const team2Name = team2?.name || team2?.short_name || 'Team 2';
-  
+
   const team1Abbr = TEAM_ABBR[team1Name] || team1?.short_name || team1Name.substring(0, 3).toUpperCase();
   const team2Abbr = TEAM_ABBR[team2Name] || team2?.short_name || team2Name.substring(0, 3).toUpperCase();
 
@@ -159,7 +159,7 @@ export default function LiveMatchCard() {
       return <div className="bg-surface/80 rounded-xl p-4 border border-border/50">{children}</div>;
     }
     return (
-      <Link 
+      <Link
         to={`/tournament-matches/${liveMatch.match_id}`}
         className="bg-surface/80 rounded-xl p-4 border border-border/50 block hover:border-primary/50 transition-colors"
       >
@@ -185,7 +185,7 @@ export default function LiveMatchCard() {
       <div className="flex items-center justify-between">
         {/* Team 1 */}
         <div className="flex items-center gap-3">
-          <div 
+          <div
             className={`w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-sm ${team1Color}`}
             style={team1?.primary_color ? { backgroundColor: team1.primary_color } : {}}
           >
@@ -207,7 +207,7 @@ export default function LiveMatchCard() {
 
         {/* Team 2 */}
         <div className="flex items-center gap-3 flex-row-reverse">
-          <div 
+          <div
             className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm ${team2Color}`}
             style={team2?.primary_color ? { backgroundColor: team2.primary_color, color: '#000' } : { color: '#000' }}
           >
@@ -225,9 +225,9 @@ export default function LiveMatchCard() {
       {/* Match Info */}
       {liveMatch.current_innings && (
         <div className="mt-4 pt-3 border-t border-border/30 text-center text-sm text-muted-foreground">
-          {liveMatch.current_innings === 1 
+          {liveMatch.current_innings === 1
             ? `${team1Name} batting`
-            : liveMatch.innings1?.runs 
+            : liveMatch.innings1?.runs
               ? `${team2Name} need ${(liveMatch.innings1.runs + 1) - (innings2.runs || 0)} runs`
               : `${team2Name} batting`
           }

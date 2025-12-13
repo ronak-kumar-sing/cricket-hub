@@ -1,42 +1,29 @@
-import { useEffect, useRef } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Loader2 } from 'lucide-react';
 
 export default function AuthCallback() {
-  const { processOAuthCallback } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
-  const hasProcessed = useRef(false);
+  const { isAuthenticated, checkAuth } = useAuth();
 
   useEffect(() => {
-    if (hasProcessed.current) return;
-    hasProcessed.current = true;
-
-    const processSession = async () => {
-      // Extract session_id from URL fragment
-      const hash = window.location.hash;
-      const params = new URLSearchParams(hash.replace('#', ''));
-      const sessionId = params.get('session_id');
-
-      if (!sessionId) {
-        navigate('/login');
-        return;
-      }
-
-      const result = await processOAuthCallback(sessionId);
-
-      if (result.success) {
-        // Clear the hash and navigate to dashboard with user data
-        window.history.replaceState(null, '', window.location.pathname);
-        navigate('/dashboard', { state: { user: result.user }, replace: true });
-      } else {
-        navigate('/login', { state: { error: result.error }, replace: true });
-      }
+    // Check if user is authenticated after Google Sign-In callback
+    const verifyAuth = async () => {
+      await checkAuth();
+      
+      // Give a moment for state to update, then navigate
+      setTimeout(() => {
+        if (isAuthenticated) {
+          navigate('/dashboard', { replace: true });
+        } else {
+          navigate('/login', { replace: true });
+        }
+      }, 1000);
     };
 
-    processSession();
-  }, []);
+    verifyAuth();
+  }, [isAuthenticated, navigate, checkAuth]);
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center">

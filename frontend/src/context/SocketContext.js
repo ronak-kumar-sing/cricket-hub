@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, useCallback } from 'rea
 import { io } from 'socket.io-client';
 import { useAuth } from './AuthContext';
 
+const API_URL = process.env.REACT_APP_BACKEND_URL;
 const SocketContext = createContext(null);
 
 export const useSocket = () => {
@@ -13,19 +14,47 @@ export const SocketProvider = ({ children }) => {
   const [socket, setSocket] = useState(null);
   const [connected, setConnected] = useState(false);
   const [liveMatches, setLiveMatches] = useState([]);
-  const { user } = useAuth();
+  const { user, token } = useAuth();
 
   useEffect(() => {
-    // Socket.io is optional - we'll use polling for real-time updates instead
-    // This can be enhanced with actual Socket.io server later
-    setConnected(true);
-    
-    return () => {
-      if (socket) {
-        socket.disconnect();
-      }
-    };
-  }, [user]);
+    if (!user || !API_URL) return;
+
+    try {
+      const newSocket = io(API_URL, {
+        transports: ['websocket', 'polling'],
+        withCredentials: true,
+        reconnection: true,
+        reconnectionDelay: 1000,
+        reconnectionDelayMax: 5000,
+        reconnectionAttempts: 5,
+        auth: {
+          token: token
+        }
+      });
+
+      newSocket.on('connect', () => {
+        console.log('Socket connected:', newSocket.id);
+        setConnected(true);
+      });
+
+      newSocket.on('disconnect', () => {
+        console.log('Socket disconnected');
+        setConnected(false);
+      });
+
+      newSocket.on('error', (error) => {
+        console.error('Socket error:', error);
+      });
+
+      setSocket(newSocket);
+
+      return () => {
+        newSocket.disconnect();
+      };
+    } catch (error) {
+      console.error('Socket.IO initialization error:', error);
+    }
+  }, [user, token]);
 
   const subscribeToMatch = useCallback((matchId) => {
     if (socket && connected) {
