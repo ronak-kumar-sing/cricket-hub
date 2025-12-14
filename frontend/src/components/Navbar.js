@@ -9,13 +9,13 @@ import {
   DropdownMenuTrigger,
 } from './ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
-import { 
-  LayoutDashboard, 
-  Users, 
-  Trophy, 
-  Calendar, 
-  BarChart3, 
-  Settings, 
+import {
+  LayoutDashboard,
+  Users,
+  Trophy,
+  Calendar,
+  BarChart3,
+  Settings,
   LogOut,
   Menu,
   X,
@@ -66,9 +66,7 @@ export const Navbar = () => {
         <div className="flex items-center justify-between h-16">
           {/* Logo */}
           <Link to={isAuthenticated ? "/dashboard" : "/"} className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-md bg-primary flex items-center justify-center">
-              <Trophy className="w-5 h-5 text-primary-foreground" />
-            </div>
+            <img src="/logo.png" alt="CricketHub" className="w-8 h-8 object-contain" />
             <span className="font-chivo font-bold text-lg text-foreground">CricketHub</span>
           </Link>
 

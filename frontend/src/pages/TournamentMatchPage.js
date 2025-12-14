@@ -22,12 +22,12 @@ import {
 import { toast } from 'sonner';
 import axios from 'axios';
 import { io } from 'socket.io-client';
-import { 
-  ArrowLeft, 
-  Play, 
-  RefreshCw, 
-  Square, 
-  MapPin, 
+import {
+  ArrowLeft,
+  Play,
+  RefreshCw,
+  Square,
+  MapPin,
   Calendar,
   Trophy,
   Send,
@@ -56,7 +56,7 @@ export default function TournamentMatchPage() {
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
-  
+
   // Chat states
   const [socket, setSocket] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -65,12 +65,12 @@ export default function TournamentMatchPage() {
   const messagesEndRef = useRef(null);
   const [currentEvent, setCurrentEvent] = useState(null);
   const prevMatchRef = useRef(null);
-  
+
   // Dialog states
   const [startDialogOpen, setStartDialogOpen] = useState(false);
   const [scoreDialogOpen, setScoreDialogOpen] = useState(false);
   const [endDialogOpen, setEndDialogOpen] = useState(false);
-  
+
   // Form states
   const [tossWinner, setTossWinner] = useState('');
   const [tossDecision, setTossDecision] = useState('bat');
@@ -93,9 +93,9 @@ export default function TournamentMatchPage() {
       transports: ['websocket', 'polling'],
       withCredentials: true
     });
-    
+
     setSocket(newSocket);
-    
+
     return () => {
       if (newSocket) {
         newSocket.emit('leave_match', { match_id: matchId });
@@ -107,40 +107,40 @@ export default function TournamentMatchPage() {
   // Socket event handlers
   useEffect(() => {
     if (!socket) return;
-    
+
     socket.on('connect', () => {
       socket.emit('join_match', { match_id: matchId, user });
     });
-    
+
     socket.on('recent_messages', (msgs) => {
       setMessages(msgs);
     });
-    
+
     socket.on('new_message', (msg) => {
       setMessages(prev => [...prev, msg]);
     });
-    
+
     socket.on('viewer_count', (count) => {
       setViewerCount(count);
     });
-    
+
     socket.on('score_update', (matchData) => {
       // Detect what event occurred by comparing with previous match state
       const prevMatch = prevMatchRef.current;
       if (prevMatch && matchData) {
         const prevInnings = prevMatch.innings2?.status === 'in_progress' ? prevMatch.innings2 : prevMatch.innings1;
         const currentInningsData = matchData.innings2?.status === 'in_progress' ? matchData.innings2 : matchData.innings1;
-        
+
         if (prevInnings && currentInningsData) {
           const runsDiff = (currentInningsData.runs || 0) - (prevInnings.runs || 0);
           const wicketsDiff = (currentInningsData.wickets || 0) - (prevInnings.wickets || 0);
           const extrasDiff = (currentInningsData.extras || 0) - (prevInnings.extras || 0);
-          
+
           // Check for match ending (winner)
           if (matchData.status === 'completed' && prevMatch.status !== 'completed') {
             const winnerTeamId = matchData.winner_id;
-            setCurrentEvent({ 
-              type: 'winning', 
+            setCurrentEvent({
+              type: 'winning',
               winner: teams[winnerTeamId]?.name || 'Winner'
             });
           }
@@ -178,11 +178,11 @@ export default function TournamentMatchPage() {
           }
         }
       }
-      
+
       prevMatchRef.current = matchData;
       setMatch(matchData);
     });
-    
+
     return () => {
       socket.off('connect');
       socket.off('recent_messages');
@@ -247,13 +247,13 @@ export default function TournamentMatchPage() {
 
   const sendMessage = () => {
     if (!newMessage.trim() || !socket) return;
-    
+
     socket.emit('send_message', {
       match_id: matchId,
       message: newMessage.trim(),
       user
     });
-    
+
     setNewMessage('');
   };
 
@@ -340,15 +340,15 @@ export default function TournamentMatchPage() {
 
   const innings1 = match?.innings1 || { runs: 0, wickets: 0, overs: 0, extras: 0 };
   const innings2 = match?.innings2 || { runs: 0, wickets: 0, overs: 0, extras: 0 };
-  
+
   // Calculate target and required
   const target = innings1.runs + 1;
   const runsNeeded = target - innings2.runs;
   const ballsRemaining = (match?.overs || 20) * 6 - oversToBalls(innings2.overs);
   const requiredRate = ballsRemaining > 0 ? (runsNeeded / (ballsRemaining / 6)).toFixed(2) : 0;
-  
-  const currentBattingTeam = match?.innings2?.status === 'in_progress' 
-    ? teams[match.innings2.batting_team_id] 
+
+  const currentBattingTeam = match?.innings2?.status === 'in_progress'
+    ? teams[match.innings2.batting_team_id]
     : teams[match?.innings1?.batting_team_id];
 
   if (loading) {
@@ -402,7 +402,7 @@ export default function TournamentMatchPage() {
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <div 
+                  <div
                     className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold"
                     style={{ backgroundColor: (team1?.primary_color || '#4ade80') + '20', color: team1?.primary_color }}
                   >
@@ -419,7 +419,7 @@ export default function TournamentMatchPage() {
               </div>
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <div 
+                  <div
                     className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold"
                     style={{ backgroundColor: (team2?.primary_color || '#3b82f6') + '20', color: team2?.primary_color }}
                   >
@@ -516,9 +516,9 @@ export default function TournamentMatchPage() {
                     className="flex-1"
                     data-testid="chat-input"
                   />
-                  <Button 
-                    size="icon" 
-                    onClick={sendMessage} 
+                  <Button
+                    size="icon"
+                    onClick={sendMessage}
                     disabled={!user || !newMessage.trim()}
                     data-testid="send-message-btn"
                   >
@@ -568,9 +568,9 @@ export default function TournamentMatchPage() {
               {/* Scoreboard */}
               <div className="flex items-center justify-between gap-4">
                 <div className="flex-1 text-center">
-                  <div 
+                  <div
                     className="w-20 h-20 mx-auto rounded-full flex items-center justify-center text-2xl font-bold mb-3"
-                    style={{ 
+                    style={{
                       backgroundColor: (team1?.primary_color || '#4ade80') + '20',
                       color: team1?.primary_color || '#4ade80'
                     }}
@@ -612,9 +612,9 @@ export default function TournamentMatchPage() {
                 </div>
 
                 <div className="flex-1 text-center">
-                  <div 
+                  <div
                     className="w-20 h-20 mx-auto rounded-full flex items-center justify-center text-2xl font-bold mb-3"
-                    style={{ 
+                    style={{
                       backgroundColor: (team2?.primary_color || '#3b82f6') + '20',
                       color: team2?.primary_color || '#3b82f6'
                     }}
@@ -649,7 +649,7 @@ export default function TournamentMatchPage() {
               {match.status === 'live' && match.innings2?.status === 'in_progress' && (
                 <div className="mt-6 p-4 bg-primary/10 rounded-lg text-center animate-pulse">
                   <p className="font-medium text-lg">
-                    {runsNeeded > 0 
+                    {runsNeeded > 0
                       ? `${currentBattingTeam?.name || 'Batting Team'} need ${runsNeeded} runs from ${ballsRemaining} balls`
                       : `${currentBattingTeam?.name || 'Batting Team'} scores level`
                     }
@@ -692,20 +692,20 @@ export default function TournamentMatchPage() {
                       Start Match
                     </Button>
                   )}
-                  
+
                   {match.status === 'live' && (
                     <>
                       <Button onClick={() => setScoreDialogOpen(true)}>
                         <RefreshCw className="w-4 h-4 mr-2" />
                         Update Score
                       </Button>
-                      
+
                       {match.innings1 && !match.innings2 && (
                         <Button variant="outline" onClick={handleSwitchInnings} disabled={updating}>
                           Switch Innings
                         </Button>
                       )}
-                      
+
                       <Button variant="destructive" onClick={() => setEndDialogOpen(true)}>
                         <Square className="w-4 h-4 mr-2" />
                         End Match
@@ -830,8 +830,8 @@ export default function TournamentMatchPage() {
             <div className="space-y-4 py-4">
               <div className="space-y-2">
                 <Label>Winner</Label>
-                <Select 
-                  value={endMatchData.winner_id} 
+                <Select
+                  value={endMatchData.winner_id}
                   onValueChange={(v) => setEndMatchData({ ...endMatchData, winner_id: v })}
                 >
                   <SelectTrigger>
@@ -870,9 +870,9 @@ export default function TournamentMatchPage() {
         </Dialog>
 
         {/* Event Animation Overlay */}
-        <EventOverlay 
-          event={currentEvent} 
-          onComplete={() => setCurrentEvent(null)} 
+        <EventOverlay
+          event={currentEvent}
+          onComplete={() => setCurrentEvent(null)}
         />
       </div>
     </DashboardLayout>

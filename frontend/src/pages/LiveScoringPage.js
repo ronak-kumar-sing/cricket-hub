@@ -23,13 +23,13 @@ import {
 import { toast } from 'sonner';
 import axios from 'axios';
 import { io } from 'socket.io-client';
-import { 
-  ArrowLeft, 
-  Play, 
+import {
+  ArrowLeft,
+  Play,
   Pause,
-  RefreshCw, 
-  Square, 
-  MapPin, 
+  RefreshCw,
+  Square,
+  MapPin,
   Calendar,
   Trophy,
   Send,
@@ -52,7 +52,7 @@ const formatOvers = (overs) => {
   if (!overs && overs !== 0) return '0.0';
   if (typeof overs === 'string') overs = parseFloat(overs);
   if (isNaN(overs)) return '0.0';
-  
+
   const wholeOvers = Math.floor(overs);
   const balls = Math.round((overs - wholeOvers) * 10);
   return `${wholeOvers}.${balls}`;
@@ -86,7 +86,7 @@ const addAnimationStyle = () => {
     .animate-run {
       animation: runPulse 0.3s ease-out;
     }
-    
+
     /* Four animation - blue wave with glow */
     @keyframes fourWave {
       0% { transform: scale(1) rotate(0deg); box-shadow: 0 0 0 rgba(59, 130, 246, 0); }
@@ -98,7 +98,7 @@ const addAnimationStyle = () => {
     .animate-four {
       animation: fourWave 0.5s ease-out;
     }
-    
+
     /* Six animation - purple explosion with bigger glow */
     @keyframes sixExplosion {
       0% { transform: scale(1); box-shadow: 0 0 0 rgba(147, 51, 234, 0); filter: brightness(1); }
@@ -109,7 +109,7 @@ const addAnimationStyle = () => {
     .animate-six {
       animation: sixExplosion 0.6s ease-out;
     }
-    
+
     /* Wicket animation - red shake */
     @keyframes wicketShake {
       0%, 100% { transform: translateX(0) scale(1); box-shadow: 0 0 0 rgba(239, 68, 68, 0); }
@@ -120,7 +120,7 @@ const addAnimationStyle = () => {
     .animate-wicket {
       animation: wicketShake 0.5s ease-out;
     }
-    
+
     /* Extras animation - yellow bounce */
     @keyframes extrasBounce {
       0%, 100% { transform: translateY(0) scale(1); box-shadow: 0 0 0 rgba(234, 179, 8, 0); }
@@ -131,7 +131,7 @@ const addAnimationStyle = () => {
     .animate-extras {
       animation: extrasBounce 0.4s ease-out;
     }
-    
+
     /* Dot ball animation - subtle fade */
     @keyframes dotFade {
       0% { opacity: 1; transform: scale(1); }
@@ -147,7 +147,7 @@ const addAnimationStyle = () => {
 
 export default function LiveScoringPage() {
   const { matchId } = useParams();
-  
+
   // Initialize animation styles on mount
   useEffect(() => {
     addAnimationStyle();
@@ -160,7 +160,7 @@ export default function LiveScoringPage() {
   const [players, setPlayers] = useState({});
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
-  
+
   // Socket
   const [socket, setSocket] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -170,11 +170,11 @@ export default function LiveScoringPage() {
   const [animatingButton, setAnimatingButton] = useState(null);
   const [currentEvent, setCurrentEvent] = useState(null);
   const prevMatchRef = useRef(null);
-  
+
   // Dialog states
   const [startDialogOpen, setStartDialogOpen] = useState(false);
   const [endDialogOpen, setEndDialogOpen] = useState(false);
-  
+
   // Form states
   const [tossWinner, setTossWinner] = useState('');
   const [tossDecision, setTossDecision] = useState('bat');
@@ -184,7 +184,7 @@ export default function LiveScoringPage() {
     result_summary: '',
     man_of_match: ''
   });
-  
+
   // Helper to get animation class based on button type
   const getAnimationClass = (buttonId) => {
     if (!buttonId || animatingButton !== buttonId) return '';
@@ -195,7 +195,7 @@ export default function LiveScoringPage() {
     if (buttonId.includes('wide') || buttonId.includes('noball') || buttonId.includes('bye')) return 'animate-extras';
     return 'animate-run';
   };
-  
+
   // Helper to add animation to button with variable duration
   const animateButton = (buttonId) => {
     setAnimatingButton(buttonId);
@@ -213,9 +213,9 @@ export default function LiveScoringPage() {
       transports: ['websocket', 'polling'],
       withCredentials: true
     });
-    
+
     setSocket(newSocket);
-    
+
     return () => {
       if (newSocket) {
         newSocket.emit('leave_match', { match_id: matchId });
@@ -227,40 +227,40 @@ export default function LiveScoringPage() {
   // Socket event handlers
   useEffect(() => {
     if (!socket) return;
-    
+
     socket.on('connect', () => {
       socket.emit('join_match', { match_id: matchId, user });
     });
-    
+
     socket.on('recent_messages', (msgs) => {
       setMessages(msgs);
     });
-    
+
     socket.on('new_message', (msg) => {
       setMessages(prev => [...prev, msg]);
     });
-    
+
     socket.on('viewer_count', (count) => {
       setViewerCount(count);
     });
-    
+
     socket.on('score_update', (matchData) => {
       // Detect what event occurred by comparing with previous match state
       const prevMatch = prevMatchRef.current;
       if (prevMatch && matchData) {
         const prevInnings = prevMatch.innings2?.status === 'in_progress' ? prevMatch.innings2 : prevMatch.innings1;
         const currentInningsData = matchData.innings2?.status === 'in_progress' ? matchData.innings2 : matchData.innings1;
-        
+
         if (prevInnings && currentInningsData) {
           const runsDiff = (currentInningsData.runs || 0) - (prevInnings.runs || 0);
           const wicketsDiff = (currentInningsData.wickets || 0) - (prevInnings.wickets || 0);
           const extrasDiff = (currentInningsData.extras || 0) - (prevInnings.extras || 0);
-          
+
           // Check for match ending (winner)
           if (matchData.status === 'completed' && prevMatch.status !== 'completed') {
             const winnerTeamId = matchData.winner_id;
-            setCurrentEvent({ 
-              type: 'winning', 
+            setCurrentEvent({
+              type: 'winning',
               winner: teams[winnerTeamId]?.name || 'Winner'
             });
           }
@@ -300,11 +300,11 @@ export default function LiveScoringPage() {
           }
         }
       }
-      
+
       prevMatchRef.current = matchData;
       setMatch(matchData);
     });
-    
+
     return () => {
       socket.off('connect');
       socket.off('recent_messages');
@@ -344,7 +344,7 @@ export default function LiveScoringPage() {
 
         const teamsMap = {};
         const playersMap = {};
-        
+
         if (team1Res.data) {
           teamsMap[team1Res.data.team_id] = team1Res.data;
           playersMap[team1Res.data.team_id] = players1Res.data;
@@ -353,7 +353,7 @@ export default function LiveScoringPage() {
           teamsMap[team2Res.data.team_id] = team2Res.data;
           playersMap[team2Res.data.team_id] = players2Res.data;
         }
-        
+
         setTeams(teamsMap);
         setPlayers(playersMap);
       }
@@ -378,13 +378,13 @@ export default function LiveScoringPage() {
 
   const sendMessage = () => {
     if (!newMessage.trim() || !socket) return;
-    
+
     socket.emit('send_message', {
       match_id: matchId,
       message: newMessage.trim(),
       user
     });
-    
+
     setNewMessage('');
   };
 
@@ -420,10 +420,10 @@ export default function LiveScoringPage() {
 
   const handleQuickScore = async (runs, isWicket = false, extras = 0, buttonId = null) => {
     if (!match) return;
-    
+
     // Trigger animation based on action type
     if (buttonId) animateButton(buttonId);
-    
+
     // Trigger full-screen event animation for scorer too
     if (isWicket) {
       setCurrentEvent({ type: 'wicket' });
@@ -440,7 +440,7 @@ export default function LiveScoringPage() {
     } else if (runs > 0) {
       setCurrentEvent({ type: 'runs', runs });
     }
-    
+
     const inningsData = currentInnings === 2 ? match.innings2 : match.innings1;
     if (!inningsData) return;
 
@@ -511,8 +511,8 @@ export default function LiveScoringPage() {
         { headers, withCredentials: true }
       );
       // Trigger winning animation with winner name
-      const winnerName = endMatchData.winner_id === 'tie' 
-        ? 'It\'s a Tie!' 
+      const winnerName = endMatchData.winner_id === 'tie'
+        ? 'It\'s a Tie!'
         : teams[endMatchData.winner_id]?.name || 'Winner';
       setCurrentEvent({ type: 'winning', winner: winnerName });
       toast.success('Match ended!');
@@ -530,8 +530,8 @@ export default function LiveScoringPage() {
 
   const team1 = match ? teams[match.team1_id] : null;
   const team2 = match ? teams[match.team2_id] : null;
-  const currentBattingTeam = currentInnings === 2 
-    ? teams[match?.innings2?.batting_team_id] 
+  const currentBattingTeam = currentInnings === 2
+    ? teams[match?.innings2?.batting_team_id]
     : teams[match?.innings1?.batting_team_id];
   const currentBowlingTeam = currentInnings === 2
     ? (match?.innings2?.batting_team_id === match?.team1_id ? team2 : team1)
@@ -617,8 +617,8 @@ export default function LiveScoringPage() {
               <p className="text-muted-foreground mb-6">
                 {team1?.name} vs {team2?.name}
               </p>
-              <Button 
-                onClick={() => setStartDialogOpen(true)} 
+              <Button
+                onClick={() => setStartDialogOpen(true)}
                 className="neon-glow-green"
                 size="lg"
               >
@@ -642,9 +642,9 @@ export default function LiveScoringPage() {
                     {/* Team 1 */}
                     <div className={`p-6 ${match.innings1?.batting_team_id === match.team1_id && currentInnings === 1 ? 'bg-primary/10' : ''}`}>
                       <div className="flex items-center gap-3 mb-4">
-                        <div 
+                        <div
                           className="w-12 h-12 rounded-xl flex items-center justify-center text-lg font-bold"
-                          style={{ 
+                          style={{
                             backgroundColor: (team1?.primary_color || '#4ade80') + '20',
                             color: team1?.primary_color || '#4ade80'
                           }}
@@ -684,9 +684,9 @@ export default function LiveScoringPage() {
                     {/* Team 2 */}
                     <div className={`p-6 ${match.innings1?.batting_team_id === match.team2_id && currentInnings === 1 ? 'bg-primary/10' : ''}`}>
                       <div className="flex items-center gap-3 mb-4">
-                        <div 
+                        <div
                           className="w-12 h-12 rounded-xl flex items-center justify-center text-lg font-bold"
-                          style={{ 
+                          style={{
                             backgroundColor: (team2?.primary_color || '#3b82f6') + '20',
                             color: team2?.primary_color || '#3b82f6'
                           }}
@@ -728,7 +728,7 @@ export default function LiveScoringPage() {
                   <div className="p-4 bg-muted/20 border-t border-border/50 text-center">
                     {currentInnings === 2 && innings1.status === 'completed' ? (
                       <p className="font-medium">
-                        {runsNeeded > 0 
+                        {runsNeeded > 0
                           ? `${currentBattingTeam?.name || 'Team'} need ${runsNeeded} runs from ${ballsRemaining} balls (RR: ${requiredRate})`
                           : `${currentBattingTeam?.name || 'Team'} have won!`
                         }
@@ -821,8 +821,8 @@ export default function LiveScoringPage() {
                     {/* Match Actions */}
                     <div className="flex gap-3 pt-4 border-t border-border/50">
                       {currentInnings === 1 && innings1.status === 'in_progress' && (
-                        <Button 
-                          variant="outline" 
+                        <Button
+                          variant="outline"
                           className="flex-1"
                           onClick={handleSwitchInnings}
                           disabled={updating}
@@ -831,8 +831,8 @@ export default function LiveScoringPage() {
                           End Innings
                         </Button>
                       )}
-                      <Button 
-                        variant="destructive" 
+                      <Button
+                        variant="destructive"
                         className="flex-1"
                         onClick={() => {
                           // Pre-fill winner based on current scores
@@ -995,8 +995,8 @@ export default function LiveScoringPage() {
             <div className="space-y-4">
               <div className="space-y-2">
                 <Label>Winner</Label>
-                <Select 
-                  value={endMatchData.winner_id} 
+                <Select
+                  value={endMatchData.winner_id}
                   onValueChange={(v) => setEndMatchData({ ...endMatchData, winner_id: v })}
                 >
                   <SelectTrigger>
@@ -1038,9 +1038,9 @@ export default function LiveScoringPage() {
         </Dialog>
 
         {/* Event Animation Overlay for spectators */}
-        <EventOverlay 
-          event={currentEvent} 
-          onComplete={() => setCurrentEvent(null)} 
+        <EventOverlay
+          event={currentEvent}
+          onComplete={() => setCurrentEvent(null)}
         />
       </div>
     </DashboardLayout>

@@ -9,11 +9,11 @@ import { Badge } from '../components/ui/badge';
 import { Skeleton } from '../components/ui/skeleton';
 import axios from 'axios';
 import { io } from 'socket.io-client';
-import { 
-  Trophy, 
-  Users, 
-  Calendar, 
-  TrendingUp, 
+import {
+  Trophy,
+  Users,
+  Calendar,
+  TrendingUp,
   ArrowRight,
   Zap,
   Target
@@ -35,7 +35,7 @@ export default function Dashboard() {
   const [standings, setStandings] = useState([]);
   const [topScorers, setTopScorers] = useState([]);
   const [teamsMap, setTeamsMap] = useState({});
-  
+
   // Socket state for live updates
   const [socket, setSocket] = useState(null);
   const [currentEvent, setCurrentEvent] = useState(null);
@@ -53,9 +53,9 @@ export default function Dashboard() {
       transports: ['websocket', 'polling'],
       withCredentials: true
     });
-    
+
     setSocket(newSocket);
-    
+
     return () => {
       if (newSocket) newSocket.disconnect();
     };
@@ -64,34 +64,34 @@ export default function Dashboard() {
   // Join match rooms and listen for updates
   useEffect(() => {
     if (!socket || liveMatches.length === 0) return;
-    
+
     // Join all live match rooms
     liveMatches.forEach(match => {
       socket.emit('join_match', { match_id: match.match_id, user });
       // Store initial state
       prevMatchesRef.current[match.match_id] = match;
     });
-    
+
     socket.on('score_update', (matchData) => {
       // Update live matches list
       setLiveMatches(prev => prev.map(m => m.match_id === matchData.match_id ? matchData : m));
-      
+
       // Detect events
       const prevMatch = prevMatchesRef.current[matchData.match_id];
       if (prevMatch) {
         const prevInnings = prevMatch.innings2?.status === 'in_progress' ? prevMatch.innings2 : prevMatch.innings1;
         const currentInningsData = matchData.innings2?.status === 'in_progress' ? matchData.innings2 : matchData.innings1;
-        
+
         if (prevInnings && currentInningsData) {
           const runsDiff = (currentInningsData.runs || 0) - (prevInnings.runs || 0);
           const wicketsDiff = (currentInningsData.wickets || 0) - (prevInnings.wickets || 0);
           const extrasDiff = (currentInningsData.extras || 0) - (prevInnings.extras || 0);
-          
+
           // Check for significant events only on dashboard to avoid spam
           if (matchData.status === 'completed' && prevMatch.status !== 'completed') {
             const winnerTeamId = matchData.winner_id;
-            setCurrentEvent({ 
-              type: 'winning', 
+            setCurrentEvent({
+              type: 'winning',
               winner: teamsMap[winnerTeamId]?.name || 'Winner'
             });
           }
@@ -106,10 +106,10 @@ export default function Dashboard() {
           }
         }
       }
-      
+
       prevMatchesRef.current[matchData.match_id] = matchData;
     });
-    
+
     return () => {
       socket.off('score_update');
     };
@@ -122,7 +122,7 @@ export default function Dashboard() {
 
       // Fetch teams first
       const teamsRes = await axios.get(`${API_URL}/api/teams`, config);
-      
+
       // Create a map of team_id to team data
       const teamMap = {};
       if (teamsRes.data && Array.isArray(teamsRes.data)) {
@@ -153,7 +153,7 @@ export default function Dashboard() {
 
       console.log('Live matches:', liveRes.data); // Debug
       console.log('Upcoming matches:', upcomingRes.data); // Debug
-      
+
       setLiveMatches(liveRes.data);
       setUpcomingMatches(upcomingRes.data.slice(0, 3));
       setStandings(standingsRes.data.slice(0, 5));
@@ -174,7 +174,7 @@ export default function Dashboard() {
     }
     return team?.name || 'TBA';
   };
-  
+
   const getTeamShortName = (teamId) => {
     if (!teamId) return 'TBA';
     const team = teamsMap[teamId];
@@ -227,31 +227,31 @@ export default function Dashboard() {
 
         {/* Stats Grid */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatCard 
-            title="Total Teams" 
-            value={stats.teams} 
-            icon={Users} 
+          <StatCard
+            title="Total Teams"
+            value={stats.teams}
+            icon={Users}
             color="bg-primary/20 text-primary"
             href="/teams"
           />
-          <StatCard 
-            title="Total Players" 
-            value={stats.players} 
-            icon={Trophy} 
+          <StatCard
+            title="Total Players"
+            value={stats.players}
+            icon={Trophy}
             color="bg-secondary/20 text-secondary"
             href="/players"
           />
-          <StatCard 
-            title="Live Matches" 
-            value={stats.liveMatches} 
-            icon={Zap} 
+          <StatCard
+            title="Live Matches"
+            value={stats.liveMatches}
+            icon={Zap}
             color="bg-neon-pink/20 text-neon-pink"
             href="/matches?status=live"
           />
-          <StatCard 
-            title="Upcoming" 
-            value={stats.upcomingMatches} 
-            icon={Calendar} 
+          <StatCard
+            title="Upcoming"
+            value={stats.upcomingMatches}
+            icon={Calendar}
             color="bg-muted text-muted-foreground"
             href="/matches?status=scheduled"
           />
@@ -473,11 +473,11 @@ export default function Dashboard() {
             </Card>
           </div>
         </div>
-        
+
         {/* Event Animation Overlay */}
-        <EventOverlay 
-          event={currentEvent} 
-          onComplete={() => setCurrentEvent(null)} 
+        <EventOverlay
+          event={currentEvent}
+          onComplete={() => setCurrentEvent(null)}
         />
       </div>
     </DashboardLayout>
