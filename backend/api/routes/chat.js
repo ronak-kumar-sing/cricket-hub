@@ -10,7 +10,7 @@ router.get('/:matchId', async (req, res) => {
       .sort({ created_at: -1 })
       .limit(100)
       .select('-_id -__v');
-    
+
     res.json(messages.reverse());
   } catch (error) {
     res.status(500).json({ detail: 'Failed to fetch messages' });

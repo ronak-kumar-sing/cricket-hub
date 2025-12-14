@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/ui/button';
@@ -17,12 +17,32 @@ export default function RegisterPage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [role, setRole] = useState('spectator');
   const [loading, setLoading] = useState(false);
-  const { register, loginWithGoogle } = useAuth();
+  const { register, handleGoogleCallback } = useAuth();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    // Initialize Google Sign-In button
+    if (window.google && handleGoogleCallback) {
+      window.google.accounts.id.initialize({
+        client_id: process.env.REACT_APP_GOOGLE_CLIENT_ID,
+        callback: handleGoogleCallback
+      });
+
+      window.google.accounts.id.renderButton(
+        document.getElementById('google-signin-button'),
+        {
+          theme: 'outline',
+          size: 'large',
+          width: 400,
+          text: 'signup_with'
+        }
+      );
+    }
+  }, [handleGoogleCallback]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
+
     if (password !== confirmPassword) {
       toast.error('Passwords do not match');
       return;
@@ -34,16 +54,16 @@ export default function RegisterPage() {
     }
 
     setLoading(true);
-    
+
     const result = await register(name, email, password, role);
-    
+
     if (result.success) {
       toast.success('Account created successfully!');
       navigate('/dashboard');
     } else {
       toast.error(result.error);
     }
-    
+
     setLoading(false);
   };
 
@@ -51,10 +71,10 @@ export default function RegisterPage() {
     <div className="min-h-screen bg-background flex items-center justify-center px-4 py-12">
       {/* Background */}
       <div className="absolute inset-0 z-0">
-        <div 
+        <div
           className="absolute inset-0 bg-cover bg-center opacity-10"
-          style={{ 
-            backgroundImage: `url('https://images.unsplash.com/photo-1750716413756-b66624b64ce4?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzh8MHwxfHNlYXJjaHwzfHxjcmlja2V0JTIwc3RhZGl1bSUyMG5pZ2h0JTIwbGlnaHRzfGVufDB8fHx8MTc2NTU0MjA1NHww&ixlib=rb-4.1.0&q=85')` 
+          style={{
+            backgroundImage: `url('https://images.unsplash.com/photo-1750716413756-b66624b64ce4?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzh8MHwxfHNlYXJjaHwzfHxjcmlja2V0JTIwc3RhZGl1bSUyMG5pZ2h0JTIwbGlnaHRzfGVufDB8fHx8MTc2NTU0MjA1NHww&ixlib=rb-4.1.0&q=85')`
           }}
         />
         <div className="absolute inset-0 bg-gradient-to-b from-background via-background/95 to-background" />
@@ -169,9 +189,9 @@ export default function RegisterPage() {
                 </div>
               </div>
 
-              <Button 
-                type="submit" 
-                className="w-full neon-glow-green" 
+              <Button
+                type="submit"
+                className="w-full neon-glow-green"
                 disabled={loading}
                 data-testid="register-submit-btn"
               >

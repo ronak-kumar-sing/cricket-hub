@@ -61,9 +61,9 @@ export const AuthProvider = ({ children }) => {
       setUser(userData);
       return { success: true };
     } catch (error) {
-      return { 
-        success: false, 
-        error: error.response?.data?.detail || 'Login failed' 
+      return {
+        success: false,
+        error: error.response?.data?.detail || 'Login failed'
       };
     }
   };
@@ -82,55 +82,58 @@ export const AuthProvider = ({ children }) => {
       setUser(userData);
       return { success: true };
     } catch (error) {
-      return { 
-        success: false, 
-        error: error.response?.data?.detail || 'Registration failed' 
+      return {
+        success: false,
+        error: error.response?.data?.detail || 'Registration failed'
       };
     }
   };
 
-  const loginWithGoogle = async () => {
-    try {
-      // Initialize Google Sign-In
-      if (!window.google) {
-        console.error('Google Sign-In library not loaded');
-        return;
-      }
-
-      window.google.accounts.id.initialize({
-        client_id: process.env.REACT_APP_GOOGLE_CLIENT_ID,
-        callback: handleGoogleCallback
-      });
-
-      window.google.accounts.id.renderButton(
-        document.getElementById('google-signin-button'),
-        { theme: 'outline', size: 'large' }
-      );
-
-      window.google.accounts.id.prompt();
-    } catch (error) {
-      console.error('Google login error:', error);
-    }
-  };
-
-  const handleGoogleCallback = async (response) => {
+  const handleGoogleCallback = useCallback(async (response) => {
     try {
       const { credential } = response;
-      
+
+      console.log('Google callback received with credential');
+
       const authResponse = await axios.post(`${API_URL}/api/auth/google/callback`, {
         id_token: credential
       });
 
+      console.log('Auth response:', authResponse.data);
+
       const { access_token, user: userData } = authResponse.data;
+
+      // Store token first
       localStorage.setItem('auth_token', access_token);
+
+      // Update state
       setToken(access_token);
       setUser(userData);
-      
-      window.location.href = '/dashboard';
+
+      console.log('User set, redirecting to dashboard');
+
+      // Wait for state to update before redirecting
+      setTimeout(() => {
+        window.location.href = '/dashboard';
+      }, 500);
     } catch (error) {
       console.error('Google OAuth callback error:', error);
+      console.error('Error details:', error.response?.data);
+      alert('Login failed: ' + (error.response?.data?.detail || error.message));
+      // ensure we clear any partial state
+      try {
+        await axios.post(`${API_URL}/api/auth/logout`, {}, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          withCredentials: true
+        });
+      } catch (err) {
+        console.error('Logout error during failed OAuth cleanup:', err);
+      }
+      localStorage.removeItem('auth_token');
+      setToken(null);
+      setUser(null);
     }
-  };
+  }, [token]);
 
   const logout = async () => {
     try {
@@ -154,7 +157,6 @@ export const AuthProvider = ({ children }) => {
     login,
     register,
     logout,
-    loginWithGoogle,
     handleGoogleCallback,
     checkAuth,
     isAuthenticated: !!user,

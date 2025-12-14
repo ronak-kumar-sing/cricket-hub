@@ -1,12 +1,14 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import DashboardLayout from '../components/DashboardLayout';
+import EventOverlay from '../components/EventOverlay';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { Skeleton } from '../components/ui/skeleton';
 import axios from 'axios';
+import { io } from 'socket.io-client';
 import { 
   Trophy, 
   Users, 
@@ -32,18 +34,109 @@ export default function Dashboard() {
   const [upcomingMatches, setUpcomingMatches] = useState([]);
   const [standings, setStandings] = useState([]);
   const [topScorers, setTopScorers] = useState([]);
+  const [teamsMap, setTeamsMap] = useState({});
+  
+  // Socket state for live updates
+  const [socket, setSocket] = useState(null);
+  const [currentEvent, setCurrentEvent] = useState(null);
+  const prevMatchesRef = useRef({});
 
   useEffect(() => {
     fetchDashboardData();
   }, []);
+
+  // Initialize Socket.IO for live matches
+  useEffect(() => {
+    if (liveMatches.length === 0) return;
+
+    const newSocket = io(API_URL, {
+      transports: ['websocket', 'polling'],
+      withCredentials: true
+    });
+    
+    setSocket(newSocket);
+    
+    return () => {
+      if (newSocket) newSocket.disconnect();
+    };
+  }, [liveMatches.length]);
+
+  // Join match rooms and listen for updates
+  useEffect(() => {
+    if (!socket || liveMatches.length === 0) return;
+    
+    // Join all live match rooms
+    liveMatches.forEach(match => {
+      socket.emit('join_match', { match_id: match.match_id, user });
+      // Store initial state
+      prevMatchesRef.current[match.match_id] = match;
+    });
+    
+    socket.on('score_update', (matchData) => {
+      // Update live matches list
+      setLiveMatches(prev => prev.map(m => m.match_id === matchData.match_id ? matchData : m));
+      
+      // Detect events
+      const prevMatch = prevMatchesRef.current[matchData.match_id];
+      if (prevMatch) {
+        const prevInnings = prevMatch.innings2?.status === 'in_progress' ? prevMatch.innings2 : prevMatch.innings1;
+        const currentInningsData = matchData.innings2?.status === 'in_progress' ? matchData.innings2 : matchData.innings1;
+        
+        if (prevInnings && currentInningsData) {
+          const runsDiff = (currentInningsData.runs || 0) - (prevInnings.runs || 0);
+          const wicketsDiff = (currentInningsData.wickets || 0) - (prevInnings.wickets || 0);
+          const extrasDiff = (currentInningsData.extras || 0) - (prevInnings.extras || 0);
+          
+          // Check for significant events only on dashboard to avoid spam
+          if (matchData.status === 'completed' && prevMatch.status !== 'completed') {
+            const winnerTeamId = matchData.winner_id;
+            setCurrentEvent({ 
+              type: 'winning', 
+              winner: teamsMap[winnerTeamId]?.name || 'Winner'
+            });
+          }
+          else if (wicketsDiff > 0) {
+            setCurrentEvent({ type: 'wicket' });
+          }
+          else if (runsDiff === 6 && extrasDiff === 0) {
+            setCurrentEvent({ type: 'six' });
+          }
+          else if (runsDiff === 4 && extrasDiff === 0) {
+            setCurrentEvent({ type: 'four' });
+          }
+        }
+      }
+      
+      prevMatchesRef.current[matchData.match_id] = matchData;
+    });
+    
+    return () => {
+      socket.off('score_update');
+    };
+  }, [socket, liveMatches, user, teamsMap]);
 
   const fetchDashboardData = async () => {
     try {
       const headers = token ? { Authorization: `Bearer ${token}` } : {};
       const config = { headers, withCredentials: true };
 
-      const [teamsRes, playersRes, liveRes, upcomingRes, standingsRes, battingRes] = await Promise.all([
-        axios.get(`${API_URL}/api/teams`, config),
+      // Fetch teams first
+      const teamsRes = await axios.get(`${API_URL}/api/teams`, config);
+      
+      // Create a map of team_id to team data
+      const teamMap = {};
+      if (teamsRes.data && Array.isArray(teamsRes.data)) {
+        teamsRes.data.forEach(team => {
+          if (team.team_id) {
+            teamMap[team.team_id] = team;
+          }
+        });
+      }
+      setTeamsMap(teamMap);
+      console.log('Teams Map populated:', Object.keys(teamMap).length, 'teams'); // Debug log
+
+      // Then fetch other data
+      const [playersRes, liveRes, upcomingRes, standingsRes, battingRes] = await Promise.all([
         axios.get(`${API_URL}/api/players`, config),
         axios.get(`${API_URL}/api/matches/live`, config),
         axios.get(`${API_URL}/api/matches/upcoming`, config),
@@ -58,6 +151,9 @@ export default function Dashboard() {
         upcomingMatches: upcomingRes.data.length
       });
 
+      console.log('Live matches:', liveRes.data); // Debug
+      console.log('Upcoming matches:', upcomingRes.data); // Debug
+      
       setLiveMatches(liveRes.data);
       setUpcomingMatches(upcomingRes.data.slice(0, 3));
       setStandings(standingsRes.data.slice(0, 5));
@@ -67,6 +163,25 @@ export default function Dashboard() {
     } finally {
       setLoading(false);
     }
+  };
+
+  // Helper to get team name and short name
+  const getTeamName = (teamId) => {
+    if (!teamId) return 'TBA';
+    const team = teamsMap[teamId];
+    if (!team) {
+      console.warn(`Team not found for ID: ${teamId}, available IDs:`, Object.keys(teamsMap));
+    }
+    return team?.name || 'TBA';
+  };
+  
+  const getTeamShortName = (teamId) => {
+    if (!teamId) return 'TBA';
+    const team = teamsMap[teamId];
+    if (!team?.short_name && !team?.name) {
+      console.warn(`No name data for team ID: ${teamId}`);
+    }
+    return team?.short_name || team?.name?.substring(0, 3).toUpperCase() || 'TBA';
   };
 
   const StatCard = ({ title, value, icon: Icon, color, href }) => (
@@ -176,10 +291,10 @@ export default function Dashboard() {
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-3">
                           <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center font-bold text-sm">
-                            T1
+                            {getTeamShortName(match.team1_id)}
                           </div>
                           <div>
-                            <div className="font-medium">Team 1</div>
+                            <div className="font-medium">{getTeamName(match.team1_id)}</div>
                             <div className="font-mono text-xl font-bold text-primary">
                               {match.innings1?.runs || 0}/{match.innings1?.wickets || 0}
                             </div>
@@ -193,13 +308,13 @@ export default function Dashboard() {
                         </div>
                         <div className="flex items-center gap-3">
                           <div className="text-right">
-                            <div className="font-medium">Team 2</div>
+                            <div className="font-medium">{getTeamName(match.team2_id)}</div>
                             <div className="font-mono text-xl font-bold">
                               {match.innings2?.runs || 0}/{match.innings2?.wickets || 0}
                             </div>
                           </div>
                           <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center font-bold text-sm">
-                            T2
+                            {getTeamShortName(match.team2_id)}
                           </div>
                         </div>
                       </div>
@@ -243,21 +358,23 @@ export default function Dashboard() {
                   <Link key={match.match_id} to={`/matches/${match.match_id}`}>
                     <Card className="bg-surface/50 border-border/50 hover:border-primary/50 transition-all card-hover mb-3">
                       <CardContent className="p-4">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-4">
+                        <div className="flex items-center justify-between gap-4">
+                          <div className="flex items-center gap-3 flex-1">
                             <div className="text-center">
-                              <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-xs font-bold">T1</div>
+                              <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-xs font-bold">{getTeamShortName(match.team1_id)}</div>
+                              <div className="text-xs font-medium mt-1 truncate max-w-[50px]">{getTeamName(match.team1_id)}</div>
                             </div>
                             <div className="text-sm text-muted-foreground">vs</div>
                             <div className="text-center">
-                              <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-xs font-bold">T2</div>
+                              <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-xs font-bold">{getTeamShortName(match.team2_id)}</div>
+                              <div className="text-xs font-medium mt-1 truncate max-w-[50px]">{getTeamName(match.team2_id)}</div>
                             </div>
                           </div>
                           <div className="text-right">
                             <div className="text-sm font-medium">
-                              {new Date(match.match_date).toLocaleDateString()}
+                              {new Date(match.scheduled_time || match.match_date).toLocaleDateString()}
                             </div>
-                            <div className="text-xs text-muted-foreground">{match.venue}</div>
+                            <div className="text-xs text-muted-foreground">{match.venue || 'Main'}</div>
                           </div>
                         </div>
                       </CardContent>
@@ -356,6 +473,12 @@ export default function Dashboard() {
             </Card>
           </div>
         </div>
+        
+        {/* Event Animation Overlay */}
+        <EventOverlay 
+          event={currentEvent} 
+          onComplete={() => setCurrentEvent(null)} 
+        />
       </div>
     </DashboardLayout>
   );

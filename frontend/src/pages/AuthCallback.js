@@ -11,7 +11,7 @@ export default function AuthCallback() {
     // Check if user is authenticated after Google Sign-In callback
     const verifyAuth = async () => {
       await checkAuth();
-      
+
       // Give a moment for state to update, then navigate
       setTimeout(() => {
         if (isAuthenticated) {

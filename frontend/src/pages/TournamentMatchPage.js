@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import DashboardLayout from '../components/DashboardLayout';
+import EventOverlay from '../components/EventOverlay';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
@@ -38,6 +39,14 @@ import {
 
 const API_URL = process.env.REACT_APP_BACKEND_URL;
 
+// Helper to convert overs (e.g., 2.3) to total balls (e.g., 15)
+const oversToBalls = (overs) => {
+  if (!overs && overs !== 0) return 0;
+  const wholeOvers = Math.floor(overs);
+  const ballsInOver = Math.round((overs - wholeOvers) * 10);
+  return wholeOvers * 6 + ballsInOver;
+};
+
 export default function TournamentMatchPage() {
   const { matchId } = useParams();
   const { token, user, isAdmin, isManager } = useAuth();
@@ -54,6 +63,8 @@ export default function TournamentMatchPage() {
   const [newMessage, setNewMessage] = useState('');
   const [viewerCount, setViewerCount] = useState(0);
   const messagesEndRef = useRef(null);
+  const [currentEvent, setCurrentEvent] = useState(null);
+  const prevMatchRef = useRef(null);
   
   // Dialog states
   const [startDialogOpen, setStartDialogOpen] = useState(false);
@@ -114,6 +125,61 @@ export default function TournamentMatchPage() {
     });
     
     socket.on('score_update', (matchData) => {
+      // Detect what event occurred by comparing with previous match state
+      const prevMatch = prevMatchRef.current;
+      if (prevMatch && matchData) {
+        const prevInnings = prevMatch.innings2?.status === 'in_progress' ? prevMatch.innings2 : prevMatch.innings1;
+        const currentInningsData = matchData.innings2?.status === 'in_progress' ? matchData.innings2 : matchData.innings1;
+        
+        if (prevInnings && currentInningsData) {
+          const runsDiff = (currentInningsData.runs || 0) - (prevInnings.runs || 0);
+          const wicketsDiff = (currentInningsData.wickets || 0) - (prevInnings.wickets || 0);
+          const extrasDiff = (currentInningsData.extras || 0) - (prevInnings.extras || 0);
+          
+          // Check for match ending (winner)
+          if (matchData.status === 'completed' && prevMatch.status !== 'completed') {
+            const winnerTeamId = matchData.winner_id;
+            setCurrentEvent({ 
+              type: 'winning', 
+              winner: teams[winnerTeamId]?.name || 'Winner'
+            });
+          }
+          // Check for innings switch
+          else if (prevMatch.innings1?.status === 'in_progress' && matchData.innings1?.status === 'completed' && matchData.innings2?.status === 'in_progress') {
+            setCurrentEvent({ type: 'end_innings' });
+          }
+          // Check for wicket
+          else if (wicketsDiff > 0) {
+            setCurrentEvent({ type: 'wicket' });
+          }
+          // Check for six
+          else if (runsDiff === 6 && extrasDiff === 0) {
+            setCurrentEvent({ type: 'six' });
+          }
+          // Check for four
+          else if (runsDiff === 4 && extrasDiff === 0) {
+            setCurrentEvent({ type: 'four' });
+          }
+          // Check for extras (wide, no-ball)
+          else if (extrasDiff > 0 && runsDiff === 1) {
+            setCurrentEvent({ type: 'wide' });
+          }
+          // Check for dot ball
+          else if (runsDiff === 0 && extrasDiff === 0 && wicketsDiff === 0) {
+            const prevOvers = prevInnings.overs || 0;
+            const currentOvers = currentInningsData.overs || 0;
+            if (currentOvers > prevOvers) {
+              setCurrentEvent({ type: 'dot' });
+            }
+          }
+          // Regular runs (1, 2, 3, 5)
+          else if (runsDiff > 0 && runsDiff !== 4 && runsDiff !== 6) {
+            setCurrentEvent({ type: 'runs', runs: runsDiff });
+          }
+        }
+      }
+      
+      prevMatchRef.current = matchData;
       setMatch(matchData);
     });
     
@@ -271,6 +337,19 @@ export default function TournamentMatchPage() {
 
   const team1 = match ? teams[match.team1_id] : null;
   const team2 = match ? teams[match.team2_id] : null;
+
+  const innings1 = match?.innings1 || { runs: 0, wickets: 0, overs: 0, extras: 0 };
+  const innings2 = match?.innings2 || { runs: 0, wickets: 0, overs: 0, extras: 0 };
+  
+  // Calculate target and required
+  const target = innings1.runs + 1;
+  const runsNeeded = target - innings2.runs;
+  const ballsRemaining = (match?.overs || 20) * 6 - oversToBalls(innings2.overs);
+  const requiredRate = ballsRemaining > 0 ? (runsNeeded / (ballsRemaining / 6)).toFixed(2) : 0;
+  
+  const currentBattingTeam = match?.innings2?.status === 'in_progress' 
+    ? teams[match.innings2.batting_team_id] 
+    : teams[match?.innings1?.batting_team_id];
 
   if (loading) {
     return (
@@ -566,6 +645,23 @@ export default function TournamentMatchPage() {
                 </div>
               </div>
 
+              {/* Match Status / Equation */}
+              {match.status === 'live' && match.innings2?.status === 'in_progress' && (
+                <div className="mt-6 p-4 bg-primary/10 rounded-lg text-center animate-pulse">
+                  <p className="font-medium text-lg">
+                    {runsNeeded > 0 
+                      ? `${currentBattingTeam?.name || 'Batting Team'} need ${runsNeeded} runs from ${ballsRemaining} balls`
+                      : `${currentBattingTeam?.name || 'Batting Team'} scores level`
+                    }
+                  </p>
+                  {runsNeeded > 0 && (
+                    <p className="text-sm text-muted-foreground mt-1">
+                      Required Rate: {requiredRate}
+                    </p>
+                  )}
+                </div>
+              )}
+
               {/* Result */}
               {match.result_summary && (
                 <div className="mt-6 p-4 bg-primary/10 rounded-lg text-center">
@@ -772,6 +868,12 @@ export default function TournamentMatchPage() {
             </div>
           </DialogContent>
         </Dialog>
+
+        {/* Event Animation Overlay */}
+        <EventOverlay 
+          event={currentEvent} 
+          onComplete={() => setCurrentEvent(null)} 
+        />
       </div>
     </DashboardLayout>
   );

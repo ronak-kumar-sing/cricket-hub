@@ -6,13 +6,19 @@ services:
     buildCommand: npm install
     startCommand: npm start
     envVars:
-      - key: mongodb+srv://ronakkumar20062006:9KWpyTxDKJp2dz7O@cluster0.969t4yr.mongodb.net
+      - key: MONGO_URL
         scope: project
       - key: DB_NAME
         value: cricket_league
-      - key: 2c432164d94b93968d09e0e6fd60d10b2fc4c40b6b03e6dd90342e109b8d7162da6ed9a227ed968f69a54f941f8475263a706c43588d158c6601f52161b44a84
+      - key: JWT_SECRET
         scope: project
-      - key: https://your-frontend.vercel.app
+      - key: FRONTEND_URL
         scope: project
-      - key: AIzaSyCnHNpsAMOT7qpmLhX3iR5gy1DpCeNcBgk
+      - key: GEMINI_API_KEY
         scope: project
+      - key: GOOGLE_CLIENT_ID
+        value: 473404359350-1jpjmc0g7gndo014ebhkjjbkhu9eouko.apps.googleusercontent.com
+      - key: GOOGLE_CLIENT_SECRET
+        scope: project
+      - key: PORT
+        value: "10000"

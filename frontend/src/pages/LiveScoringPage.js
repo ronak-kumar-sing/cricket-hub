@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import DashboardLayout from '../components/DashboardLayout';
+import EventOverlay from '../components/EventOverlay';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
@@ -167,6 +168,8 @@ export default function LiveScoringPage() {
   const [viewerCount, setViewerCount] = useState(0);
   const messagesEndRef = useRef(null);
   const [animatingButton, setAnimatingButton] = useState(null);
+  const [currentEvent, setCurrentEvent] = useState(null);
+  const prevMatchRef = useRef(null);
   
   // Dialog states
   const [startDialogOpen, setStartDialogOpen] = useState(false);
@@ -242,6 +245,63 @@ export default function LiveScoringPage() {
     });
     
     socket.on('score_update', (matchData) => {
+      // Detect what event occurred by comparing with previous match state
+      const prevMatch = prevMatchRef.current;
+      if (prevMatch && matchData) {
+        const prevInnings = prevMatch.innings2?.status === 'in_progress' ? prevMatch.innings2 : prevMatch.innings1;
+        const currentInningsData = matchData.innings2?.status === 'in_progress' ? matchData.innings2 : matchData.innings1;
+        
+        if (prevInnings && currentInningsData) {
+          const runsDiff = (currentInningsData.runs || 0) - (prevInnings.runs || 0);
+          const wicketsDiff = (currentInningsData.wickets || 0) - (prevInnings.wickets || 0);
+          const extrasDiff = (currentInningsData.extras || 0) - (prevInnings.extras || 0);
+          
+          // Check for match ending (winner)
+          if (matchData.status === 'completed' && prevMatch.status !== 'completed') {
+            const winnerTeamId = matchData.winner_id;
+            setCurrentEvent({ 
+              type: 'winning', 
+              winner: teams[winnerTeamId]?.name || 'Winner'
+            });
+          }
+          // Check for innings switch
+          else if (prevMatch.innings1?.status === 'in_progress' && matchData.innings1?.status === 'completed' && matchData.innings2?.status === 'in_progress') {
+            setCurrentEvent({ type: 'end_innings' });
+          }
+          // Check for wicket
+          else if (wicketsDiff > 0) {
+            setCurrentEvent({ type: 'wicket' });
+          }
+          // Check for six
+          else if (runsDiff === 6 && extrasDiff === 0) {
+            setCurrentEvent({ type: 'six' });
+          }
+          // Check for four
+          else if (runsDiff === 4 && extrasDiff === 0) {
+            setCurrentEvent({ type: 'four' });
+          }
+          // Check for extras (wide, no-ball)
+          else if (extrasDiff > 0 && runsDiff === 1) {
+            // Could be wide or no-ball - both add 1 run as extra
+            setCurrentEvent({ type: 'wide' }); // Default to wide, could be enhanced
+          }
+          // Check for dot ball
+          else if (runsDiff === 0 && extrasDiff === 0 && wicketsDiff === 0) {
+            // Only show dot if overs changed (actual delivery)
+            const prevOvers = prevInnings.overs || 0;
+            const currentOvers = currentInningsData.overs || 0;
+            if (currentOvers > prevOvers) {
+              setCurrentEvent({ type: 'dot' });
+            }
+          }
+          // Regular runs (1, 2, 3, 5)
+          else if (runsDiff > 0 && runsDiff !== 4 && runsDiff !== 6) {
+            setCurrentEvent({ type: 'runs', runs: runsDiff });
+          }
+        }
+      }
+      
+      prevMatchRef.current = matchData;
       setMatch(matchData);
     });
     
@@ -364,6 +424,23 @@ export default function LiveScoringPage() {
     // Trigger animation based on action type
     if (buttonId) animateButton(buttonId);
     
+    // Trigger full-screen event animation for scorer too
+    if (isWicket) {
+      setCurrentEvent({ type: 'wicket' });
+    } else if (runs === 6 && extras === 0) {
+      setCurrentEvent({ type: 'six' });
+    } else if (runs === 4 && extras === 0) {
+      setCurrentEvent({ type: 'four' });
+    } else if (extras > 0 && buttonId?.includes('noball')) {
+      setCurrentEvent({ type: 'noball' });
+    } else if (extras > 0 && buttonId?.includes('wide')) {
+      setCurrentEvent({ type: 'wide' });
+    } else if (runs === 0 && extras === 0 && !isWicket) {
+      setCurrentEvent({ type: 'dot' });
+    } else if (runs > 0) {
+      setCurrentEvent({ type: 'runs', runs });
+    }
+    
     const inningsData = currentInnings === 2 ? match.innings2 : match.innings1;
     if (!inningsData) return;
 
@@ -408,6 +485,8 @@ export default function LiveScoringPage() {
         {},
         { headers, withCredentials: true }
       );
+      // Trigger end innings animation
+      setCurrentEvent({ type: 'end_innings' });
       toast.success('Innings switched!');
       setCurrentInnings(2);
       fetchMatchData();
@@ -431,9 +510,17 @@ export default function LiveScoringPage() {
         endMatchData,
         { headers, withCredentials: true }
       );
+      // Trigger winning animation with winner name
+      const winnerName = endMatchData.winner_id === 'tie' 
+        ? 'It\'s a Tie!' 
+        : teams[endMatchData.winner_id]?.name || 'Winner';
+      setCurrentEvent({ type: 'winning', winner: winnerName });
       toast.success('Match ended!');
       setEndDialogOpen(false);
-      navigate(`/tournaments/${match.tournament_id}`);
+      // Delay navigation to show the animation
+      setTimeout(() => {
+        navigate(`/tournaments/${match.tournament_id}`);
+      }, 4500);
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Failed to end match');
     } finally {
@@ -949,6 +1036,12 @@ export default function LiveScoringPage() {
             </div>
           </DialogContent>
         </Dialog>
+
+        {/* Event Animation Overlay for spectators */}
+        <EventOverlay 
+          event={currentEvent} 
+          onComplete={() => setCurrentEvent(null)} 
+        />
       </div>
     </DashboardLayout>
   );

@@ -60,7 +60,7 @@ router.delete('/users/:userId', authenticate, requireAdmin, async (req, res) => 
 router.post('/seed-data', authenticate, requireAdmin, async (req, res) => {
   try {
     const { Team, Player } = require('../../models');
-    
+
     const existingTeams = await Team.countDocuments();
     if (existingTeams > 0) {
       return res.status(400).json({ detail: 'Database already has teams' });
