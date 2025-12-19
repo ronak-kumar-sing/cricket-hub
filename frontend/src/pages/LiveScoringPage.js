@@ -384,7 +384,7 @@ export default function LiveScoringPage() {
       message: newMessage.trim(),
       user
     });
-
+  console.log('Message sent:', newMessage.trim());
     setNewMessage('');
   };
 

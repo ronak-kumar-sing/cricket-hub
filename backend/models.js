@@ -132,7 +132,7 @@ const tournamentMatchSchema = new mongoose.Schema({
 const chatMessageSchema = new mongoose.Schema({
   message_id: { type: String, required: true, unique: true },
   match_id: { type: String, required: true, index: true },
-  user_id: { type: String, required: true },
+  user_id: { type: String, default: 'anonymous' },
   user_name: { type: String, required: true },
   user_picture: { type: String },
   message: { type: String, required: true },

@@ -21,12 +21,12 @@ import {
 import { toast } from 'sonner';
 import axios from 'axios';
 import { io } from 'socket.io-client';
-import { 
-  ArrowLeft, 
-  Play, 
-  RefreshCw, 
-  Square, 
-  MapPin, 
+import {
+  ArrowLeft,
+  Play,
+  RefreshCw,
+  Square,
+  MapPin,
   Calendar,
   Trophy,
   Send,
@@ -45,23 +45,23 @@ export default function MatchDetailPage() {
   const [teams, setTeams] = useState({});
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
-  
+
   // Chat states
   const [socket, setSocket] = useState(null);
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
   const [viewerCount, setViewerCount] = useState(0);
   const messagesEndRef = useRef(null);
-  
+
   // AI Prediction states
   const [matchPrediction, setMatchPrediction] = useState(null);
   const [loadingPrediction, setLoadingPrediction] = useState(false);
-  
+
   // Dialog states
   const [startDialogOpen, setStartDialogOpen] = useState(false);
   const [scoreDialogOpen, setScoreDialogOpen] = useState(false);
   const [endDialogOpen, setEndDialogOpen] = useState(false);
-  
+
   // Form states
   const [tossWinner, setTossWinner] = useState('');
   const [tossDecision, setTossDecision] = useState('bat');
@@ -84,9 +84,9 @@ export default function MatchDetailPage() {
       transports: ['websocket', 'polling'],
       withCredentials: true
     });
-    
+
     setSocket(newSocket);
-    
+
     return () => {
       if (newSocket) {
         newSocket.emit('leave_match', { match_id: matchId });
@@ -98,27 +98,27 @@ export default function MatchDetailPage() {
   // Socket event handlers
   useEffect(() => {
     if (!socket) return;
-    
+
     socket.on('connect', () => {
       socket.emit('join_match', { match_id: matchId, user });
     });
-    
+
     socket.on('recent_messages', (msgs) => {
       setMessages(msgs);
     });
-    
+
     socket.on('new_message', (msg) => {
       setMessages(prev => [...prev, msg]);
     });
-    
+
     socket.on('viewer_count', (count) => {
       setViewerCount(count);
     });
-    
+
     socket.on('score_update', (matchData) => {
       setMatch(matchData);
     });
-    
+
     return () => {
       socket.off('connect');
       socket.off('recent_messages');
@@ -182,13 +182,15 @@ export default function MatchDetailPage() {
 
   const sendMessage = () => {
     if (!newMessage.trim() || !socket) return;
-    
+
     socket.emit('send_message', {
       match_id: matchId,
       message: newMessage.trim(),
       user
+
     });
-    
+    console.log('Message sent:', newMessage.trim());
+
     setNewMessage('');
   };
 
@@ -384,9 +386,9 @@ export default function MatchDetailPage() {
                     className="flex-1"
                     data-testid="chat-input"
                   />
-                  <Button 
-                    size="icon" 
-                    onClick={sendMessage} 
+                  <Button
+                    size="icon"
+                    onClick={sendMessage}
                     disabled={!user || !newMessage.trim()}
                     data-testid="send-message-btn"
                   >
@@ -429,9 +431,9 @@ export default function MatchDetailPage() {
               {/* Scoreboard */}
               <div className="flex items-center justify-between gap-4">
                 <div className="flex-1 text-center">
-                  <div 
+                  <div
                     className="w-20 h-20 mx-auto rounded-full flex items-center justify-center text-2xl font-bold mb-3"
-                    style={{ 
+                    style={{
                       backgroundColor: (team1?.primary_color || '#4ade80') + '20',
                       color: team1?.primary_color || '#4ade80'
                     }}
@@ -463,9 +465,9 @@ export default function MatchDetailPage() {
                 </div>
 
                 <div className="flex-1 text-center">
-                  <div 
+                  <div
                     className="w-20 h-20 mx-auto rounded-full flex items-center justify-center text-2xl font-bold mb-3"
-                    style={{ 
+                    style={{
                       backgroundColor: (team2?.primary_color || '#3b82f6') + '20',
                       color: team2?.primary_color || '#3b82f6'
                     }}
@@ -508,8 +510,8 @@ export default function MatchDetailPage() {
               {/* AI Prediction Button */}
               {match.status !== 'completed' && (
                 <div className="mt-4">
-                  <Button 
-                    variant="outline" 
+                  <Button
+                    variant="outline"
                     onClick={fetchMatchPrediction}
                     disabled={loadingPrediction}
                     className="w-full"
@@ -518,7 +520,7 @@ export default function MatchDetailPage() {
                     <Sparkles className="w-4 h-4 mr-2" />
                     {loadingPrediction ? 'Getting AI Prediction...' : 'Get AI Match Prediction'}
                   </Button>
-                  
+
                   {matchPrediction && (
                     <Card className="mt-4 bg-gradient-to-r from-primary/10 to-secondary/10 border-primary/30">
                       <CardHeader className="pb-2">
@@ -544,20 +546,20 @@ export default function MatchDetailPage() {
                       Start Match
                     </Button>
                   )}
-                  
+
                   {match.status === 'live' && (
                     <>
                       <Button onClick={() => setScoreDialogOpen(true)}>
                         <RefreshCw className="w-4 h-4 mr-2" />
                         Update Score
                       </Button>
-                      
+
                       {match.innings1 && !match.innings2 && (
                         <Button variant="outline" onClick={handleSwitchInnings} disabled={updating}>
                           Switch Innings
                         </Button>
                       )}
-                      
+
                       <Button variant="destructive" onClick={() => setEndDialogOpen(true)}>
                         <Square className="w-4 h-4 mr-2" />
                         End Match
@@ -682,8 +684,8 @@ export default function MatchDetailPage() {
             <div className="space-y-4 py-4">
               <div className="space-y-2">
                 <Label>Winner</Label>
-                <Select 
-                  value={endMatchData.winner_id} 
+                <Select
+                  value={endMatchData.winner_id}
                   onValueChange={(v) => setEndMatchData({ ...endMatchData, winner_id: v })}
                 >
                   <SelectTrigger>
