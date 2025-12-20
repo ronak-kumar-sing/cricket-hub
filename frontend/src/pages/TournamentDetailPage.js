@@ -54,10 +54,7 @@ export default function TournamentDetailPage() {
 
   // Initialize Socket.IO
   useEffect(() => {
-    if (!API_URL) {
-      console.error('API_URL is not defined');
-      return;
-    }
+    if (!API_URL) return;
 
     const newSocket = io(API_URL, {
       transports: ['polling', 'websocket'],
@@ -70,20 +67,15 @@ export default function TournamentDetailPage() {
     });
 
     newSocket.on('connect', () => {
-      console.log('%c✅ Tournament Socket connected:', 'color: green; font-weight: bold', newSocket.id);
-      console.log('%c🏆 Emitting join_tournament:', 'color: blue; font-weight: bold', { tournament_id: tournamentId, user: user?.name });
       newSocket.emit('join_tournament', { tournament_id: tournamentId, user });
     });
 
-    newSocket.on('connect_error', (error) => {
-      console.error('%c❌ Socket connection error:', 'color: red; font-weight: bold', error);
-    });
-    
+    newSocket.on('connect_error', () => {});
+
     setSocket(newSocket);
-    
+
     return () => {
       if (newSocket) {
-        console.log('%c👋 Leaving tournament:', 'color: orange; font-weight: bold', tournamentId);
         newSocket.emit('leave_tournament', { tournament_id: tournamentId });
         newSocket.disconnect();
       }
@@ -96,13 +88,10 @@ export default function TournamentDetailPage() {
 
     // If socket is already connected, join the tournament room
     if (socket.connected) {
-      console.log('%c🏆 Socket already connected, joining tournament:', 'color: blue; font-weight: bold', tournamentId);
       socket.emit('join_tournament', { tournament_id: tournamentId, user });
     }
-    
-    socket.on('tournament_viewer_count', (count) => {
-      console.log('%c👥 Tournament viewer count:', 'color: yellow; font-weight: bold', count);
-    });
+
+    socket.on('tournament_viewer_count', (count) => {});
 
     socket.on('match_update', (matchData) => {
       setMatches(prev => prev.map(m =>
@@ -138,7 +127,6 @@ export default function TournamentDetailPage() {
       setTeams(tournamentRes.data.team_details || []);
       setAllTeams(allTeamsRes.data);
     } catch (error) {
-      console.error('Error fetching tournament:', error);
       toast.error('Failed to load tournament');
     } finally {
       setLoading(false);

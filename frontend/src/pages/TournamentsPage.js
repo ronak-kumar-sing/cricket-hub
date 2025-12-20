@@ -20,9 +20,9 @@ import {
 } from '../components/ui/dialog';
 import { toast } from 'sonner';
 import axios from 'axios';
-import { 
-  Trophy, 
-  Plus, 
+import {
+  Trophy,
+  Plus,
   Calendar,
   Users,
   Zap,
@@ -59,7 +59,6 @@ export default function TournamentsPage() {
       const response = await axios.get(`${API_URL}/api/tournaments`, { headers, withCredentials: true });
       setTournaments(response.data);
     } catch (error) {
-      console.error('Error fetching tournaments:', error);
       toast.error('Failed to load tournaments');
     } finally {
       setLoading(false);
@@ -72,7 +71,7 @@ export default function TournamentsPage() {
       toast.error('Please enter tournament name');
       return;
     }
-    
+
     setCreating(true);
     try {
       const headers = { Authorization: `Bearer ${token}` };
@@ -355,7 +354,7 @@ export default function TournamentsPage() {
                     <Trophy className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
                     <h3 className="font-chivo text-xl font-bold mb-2">No Tournaments Found</h3>
                     <p className="text-muted-foreground mb-4">
-                      {status === 'all' 
+                      {status === 'all'
                         ? 'Get started by creating your first tournament'
                         : `No ${status} tournaments at the moment`}
                     </p>

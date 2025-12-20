@@ -173,7 +173,6 @@ export default function MatchDetailPage() {
         });
       }
     } catch (error) {
-      console.error('Error fetching match:', error);
       toast.error('Failed to load match details');
     } finally {
       setLoading(false);
@@ -189,8 +188,6 @@ export default function MatchDetailPage() {
       user
 
     });
-    console.log('Message sent:', newMessage.trim());
-
     setNewMessage('');
   };
 

@@ -47,12 +47,6 @@ app.options('*', cors());
 
 app.use(express.json());
 
-// Basic HTTP request logging
-app.use((req, res, next) => {
-  console.log(`[HTTP] ${req.method} ${req.originalUrl}`);
-  next();
-});
-
 // Cookie parser middleware
 app.use((req, res, next) => {
   const cookieHeader = req.headers.cookie;
@@ -71,7 +65,7 @@ const MONGO_URL = process.env.MONGO_URL;
 const DB_NAME = process.env.DB_NAME || 'cricket_league';
 
 mongoose.connect(`${MONGO_URL}/${DB_NAME}`)
-  .then(() => console.log('Connected to MongoDB'))
+  .then(() => {})
   .catch(err => console.error('MongoDB connection error:', err));
 
 // ==================== SOCKET.IO ====================
@@ -106,17 +100,10 @@ matchesRoutes.setBroadcastFunctions(broadcastScoreUpdate, broadcastTournamentUpd
 
 // Socket.IO handlers
 io.on('connection', (socket) => {
-  console.log('\n========================================');
-  console.log('✅ User connected:', socket.id);
-  console.log('Total connected sockets:', io.engine.clientsCount);
-  console.log('========================================\n');
+
 
   // Join match room for live chat
   socket.on('join_match', async ({ match_id, user }) => {
-    console.log('\n📍 join_match event received');
-    console.log('  Match ID:', match_id);
-    console.log('  User:', user?.name || 'Anonymous');
-    
     socket.join(`match_${match_id}`);
     socket.matchId = match_id;
     socket.user = user;
@@ -132,21 +119,15 @@ io.on('connection', (socket) => {
         .limit(50)
         .select('-_id -__v');
 
-      console.log('  Fetched', recentMessages.length, 'recent messages');
       socket.emit('recent_messages', recentMessages.reverse());
       io.to(`match_${match_id}`).emit('viewer_count', activeUsers.get(match_id).size);
-      console.log('  Active viewers in match:', activeUsers.get(match_id).size);
     } catch (error) {
-      console.error('  Error fetching messages:', error.message);
+      // Silent error handling
     }
   });
 
   // Join tournament room
   socket.on('join_tournament', ({ tournament_id, user }) => {
-    console.log('\n🏆 join_tournament event received');
-    console.log('  Tournament ID:', tournament_id);
-    console.log('  User:', user?.name || 'Anonymous');
-    
     socket.join(`tournament_${tournament_id}`);
     socket.tournamentId = tournament_id;
 
@@ -157,16 +138,10 @@ io.on('connection', (socket) => {
 
     const viewerCount = liveScoreViewers.get(tournament_id).size;
     io.to(`tournament_${tournament_id}`).emit('tournament_viewer_count', viewerCount);
-    console.log('  Tournament viewers:', viewerCount, '\n');
   });
 
   // Send chat message
   socket.on('send_message', async ({ match_id, message, user }) => {
-    console.log('\n💬 send_message event received');
-    console.log('  Match ID:', match_id);
-    console.log('  User:', user?.name || 'Anonymous');
-    console.log('  Message:', message.substring(0, 50) + (message.length > 50 ? '...' : ''));
-    
     try {
       const messageId = uuidv4();
       const msg = new ChatMessage({
@@ -180,8 +155,6 @@ io.on('connection', (socket) => {
       });
       await msg.save();
 
-      console.log('  ✓ Message saved to DB with ID:', messageId);
-
       io.to(`match_${match_id}`).emit('new_message', {
         message_id: messageId,
         user_name: user?.name || 'Anonymous',
@@ -190,42 +163,27 @@ io.on('connection', (socket) => {
         message,
         created_at: msg.created_at
       });
-      console.log('  ✓ Message broadcasted to match room\n');
     } catch (error) {
-      console.error('  ❌ Chat error:', error.message);
       socket.emit('chat_error', { error: 'Failed to send message' });
     }
   });
 
   // Leave rooms
   socket.on('leave_match', ({ match_id }) => {
-    console.log('\n👋 leave_match event received');
-    console.log('  Match ID:', match_id);
-    
     socket.leave(`match_${match_id}`);
     if (activeUsers.has(match_id) && socket.user) {
       activeUsers.get(match_id).delete(socket.user?.name || 'Anonymous');
-      console.log('  Remaining viewers:', activeUsers.get(match_id).size, '\n');
     }
   });
 
   socket.on('leave_tournament', ({ tournament_id }) => {
-    console.log('\n👋 leave_tournament event received');
-    console.log('  Tournament ID:', tournament_id);
-    
     socket.leave(`tournament_${tournament_id}`);
     if (liveScoreViewers.has(tournament_id)) {
       liveScoreViewers.get(tournament_id).delete(socket.id);
-      console.log('  Remaining viewers:', liveScoreViewers.get(tournament_id).size, '\n');
     }
   });
 
   socket.on('disconnect', () => {
-    console.log('\n========================================');
-    console.log('❌ User disconnected:', socket.id);
-    console.log('Total connected sockets:', io.engine.clientsCount);
-    console.log('========================================\n');
-    
     if (socket.matchId && activeUsers.has(socket.matchId) && socket.user) {
       activeUsers.get(socket.matchId).delete(socket.user?.name || 'Anonymous');
     }

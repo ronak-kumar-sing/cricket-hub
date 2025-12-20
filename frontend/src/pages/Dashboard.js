@@ -133,7 +133,6 @@ export default function Dashboard() {
         });
       }
       setTeamsMap(teamMap);
-      console.log('Teams Map populated:', Object.keys(teamMap).length, 'teams'); // Debug log
 
       // Then fetch other data
       const [playersRes, liveRes, upcomingRes, standingsRes, battingRes] = await Promise.all([
@@ -151,15 +150,11 @@ export default function Dashboard() {
         upcomingMatches: upcomingRes.data.length
       });
 
-      console.log('Live matches:', liveRes.data); // Debug
-      console.log('Upcoming matches:', upcomingRes.data); // Debug
-
       setLiveMatches(liveRes.data);
       setUpcomingMatches(upcomingRes.data.slice(0, 3));
       setStandings(standingsRes.data.slice(0, 5));
       setTopScorers(battingRes.data);
     } catch (error) {
-      console.error('Error fetching dashboard data:', error);
     } finally {
       setLoading(false);
     }
@@ -169,18 +164,12 @@ export default function Dashboard() {
   const getTeamName = (teamId) => {
     if (!teamId) return 'TBA';
     const team = teamsMap[teamId];
-    if (!team) {
-      console.warn(`Team not found for ID: ${teamId}, available IDs:`, Object.keys(teamsMap));
-    }
     return team?.name || 'TBA';
   };
 
   const getTeamShortName = (teamId) => {
     if (!teamId) return 'TBA';
     const team = teamsMap[teamId];
-    if (!team?.short_name && !team?.name) {
-      console.warn(`No name data for team ID: ${teamId}`);
-    }
     return team?.short_name || team?.name?.substring(0, 3).toUpperCase() || 'TBA';
   };
 

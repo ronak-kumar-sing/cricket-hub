@@ -23,12 +23,12 @@ import {
 import { toast } from 'sonner';
 import axios from 'axios';
 import { format } from 'date-fns';
-import { 
-  Calendar as CalendarIcon, 
-  Plus, 
-  Zap, 
-  Clock, 
-  CheckCircle2, 
+import {
+  Calendar as CalendarIcon,
+  Plus,
+  Zap,
+  Clock,
+  CheckCircle2,
   XCircle,
   MapPin,
   Wand2
@@ -78,7 +78,6 @@ export default function MatchesPage() {
       setMatches(matchesRes.data);
       setTeams(teamsRes.data);
     } catch (error) {
-      console.error('Error fetching data:', error);
       toast.error('Failed to load matches');
     } finally {
       setLoading(false);
@@ -341,8 +340,8 @@ export default function MatchesPage() {
                         <Label>Overs</Label>
                         <Select
                           value={String(newMatch.overs)}
-                          onValueChange={(value) => setNewMatch({ 
-                            ...newMatch, 
+                          onValueChange={(value) => setNewMatch({
+                            ...newMatch,
                             overs: parseInt(value),
                             match_type: value === '20' ? 'T20' : value === '50' ? 'ODI' : 'Custom'
                           })}
@@ -363,8 +362,8 @@ export default function MatchesPage() {
                       <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
                         Cancel
                       </Button>
-                      <Button 
-                        type="submit" 
+                      <Button
+                        type="submit"
                         disabled={creating || !newMatch.team1_id || !newMatch.team2_id}
                         data-testid="submit-match-btn"
                       >
@@ -407,7 +406,7 @@ export default function MatchesPage() {
                   {filterMatches(status).map((match) => {
                     const team1 = getTeam(match.team1_id);
                     const team2 = getTeam(match.team2_id);
-                    
+
                     return (
                       <Link key={match.match_id} to={`/matches/${match.match_id}`}>
                         <Card className="bg-surface/50 border-border/50 hover:border-primary/50 transition-all card-hover mb-4">
@@ -419,12 +418,12 @@ export default function MatchesPage() {
                                 {new Date(match.match_date).toLocaleDateString()}
                               </div>
                             </div>
-                            
+
                             <div className="flex items-center justify-between">
                               <div className="flex items-center gap-4 flex-1">
-                                <div 
+                                <div
                                   className="w-12 h-12 rounded-full flex items-center justify-center font-bold text-sm"
-                                  style={{ 
+                                  style={{
                                     backgroundColor: (team1?.primary_color || '#4ade80') + '20',
                                     color: team1?.primary_color || '#4ade80'
                                   }}
@@ -461,9 +460,9 @@ export default function MatchesPage() {
                                     </div>
                                   )}
                                 </div>
-                                <div 
+                                <div
                                   className="w-12 h-12 rounded-full flex items-center justify-center font-bold text-sm"
-                                  style={{ 
+                                  style={{
                                     backgroundColor: (team2?.primary_color || '#3b82f6') + '20',
                                     color: team2?.primary_color || '#3b82f6'
                                   }}
@@ -495,7 +494,7 @@ export default function MatchesPage() {
                     <CalendarIcon className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
                     <h3 className="font-chivo text-xl font-bold mb-2">No Matches Found</h3>
                     <p className="text-muted-foreground">
-                      {status === 'all' 
+                      {status === 'all'
                         ? 'No matches have been scheduled yet'
                         : `No ${status} matches at the moment`}
                     </p>

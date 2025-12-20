@@ -365,7 +365,6 @@ export default function LiveScoringPage() {
         setCurrentInnings(1);
       }
     } catch (error) {
-      console.error('Error fetching match:', error);
       toast.error('Failed to load match details');
     } finally {
       setLoading(false);
@@ -384,7 +383,6 @@ export default function LiveScoringPage() {
       message: newMessage.trim(),
       user
     });
-  console.log('Message sent:', newMessage.trim());
     setNewMessage('');
   };
 

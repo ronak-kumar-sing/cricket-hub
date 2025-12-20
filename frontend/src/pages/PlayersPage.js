@@ -59,7 +59,6 @@ export default function PlayersPage() {
       setPlayers(playersRes.data);
       setTeams(teamsRes.data);
     } catch (error) {
-      console.error('Error fetching data:', error);
       toast.error('Failed to load players');
     } finally {
       setLoading(false);
@@ -314,9 +313,9 @@ export default function PlayersPage() {
                 <Card className="bg-surface/50 border-border/50 hover:border-primary/50 transition-all card-hover h-full">
                   <CardContent className="p-4">
                     <div className="flex items-start gap-3">
-                      <div 
+                      <div
                         className="w-12 h-12 rounded-full flex items-center justify-center text-sm font-bold shrink-0"
-                        style={{ 
+                        style={{
                           backgroundColor: getTeamColor(player.team_id) + '20',
                           color: getTeamColor(player.team_id)
                         }}

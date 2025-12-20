@@ -33,18 +33,14 @@ export const SocketProvider = ({ children }) => {
       });
 
       newSocket.on('connect', () => {
-        console.log('Socket connected:', newSocket.id);
         setConnected(true);
       });
 
       newSocket.on('disconnect', () => {
-        console.log('Socket disconnected');
         setConnected(false);
       });
 
-      newSocket.on('error', (error) => {
-        console.error('Socket error:', error);
-      });
+      newSocket.on('error', (error) => {});
 
       setSocket(newSocket);
 
@@ -52,7 +48,7 @@ export const SocketProvider = ({ children }) => {
         newSocket.disconnect();
       };
     } catch (error) {
-      console.error('Socket.IO initialization error:', error);
+      // Silent error handling
     }
   }, [user, token]);
 

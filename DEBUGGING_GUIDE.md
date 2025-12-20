@@ -79,7 +79,7 @@ When using the app, you should see colored logs:
 5. **Open Match**: Click on a live match
 6. **Open DevTools**: Press F12
 7. **Send Message**: Type and send a message
-8. **Check Logs**: 
+8. **Check Logs**:
    - Backend should show `💬 send_message event received`
    - Frontend should show `💬 New message received`
 

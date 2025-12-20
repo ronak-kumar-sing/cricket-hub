@@ -89,10 +89,7 @@ export default function TournamentMatchPage() {
 
   // Initialize Socket.IO
   useEffect(() => {
-    if (!API_URL) {
-      console.error('API_URL is not defined');
-      return;
-    }
+    if (!API_URL) return;
 
     const newSocket = io(API_URL, {
       transports: ['polling', 'websocket'],
@@ -105,21 +102,15 @@ export default function TournamentMatchPage() {
     });
 
     newSocket.on('connect', () => {
-      console.log('%c✅ Socket connected:', 'color: green; font-weight: bold', newSocket.id);
-      // Join match room immediately upon connection
-      console.log('%c📍 Emitting join_match:', 'color: blue; font-weight: bold', { match_id: matchId, user: user?.name });
       newSocket.emit('join_match', { match_id: matchId, user });
     });
 
-    newSocket.on('connect_error', (error) => {
-      console.error('%c❌ Socket connection error:', 'color: red; font-weight: bold', error);
-    });
+    newSocket.on('connect_error', () => {});
 
     setSocket(newSocket);
 
     return () => {
       if (newSocket) {
-        console.log('%c👋 Leaving match:', 'color: orange; font-weight: bold', matchId);
         newSocket.emit('leave_match', { match_id: matchId });
         newSocket.disconnect();
       }
@@ -132,22 +123,18 @@ export default function TournamentMatchPage() {
 
     // If socket is already connected, join the match room
     if (socket.connected) {
-      console.log('%c📍 Socket already connected, joining match:', 'color: blue; font-weight: bold', matchId);
       socket.emit('join_match', { match_id: matchId, user });
     }
 
     socket.on('recent_messages', (msgs) => {
-      console.log('%c📨 Received recent messages:', 'color: purple; font-weight: bold', msgs.length, 'messages');
       setMessages(msgs);
     });
 
     socket.on('new_message', (msg) => {
-      console.log('%c💬 New message received:', 'color: cyan; font-weight: bold', msg.user_name, '-', msg.message.substring(0, 30));
       setMessages(prev => [...prev, msg]);
     });
 
     socket.on('viewer_count', (count) => {
-      console.log('%c👥 Viewer count:', 'color: yellow; font-weight: bold', count);
       setViewerCount(count);
     });
 
@@ -211,7 +198,6 @@ export default function TournamentMatchPage() {
     });
 
     socket.on('chat_error', (data) => {
-      console.error('Chat error:', data.error);
       toast.error('Failed to send message');
     });
 
@@ -270,7 +256,6 @@ export default function TournamentMatchPage() {
         });
       }
     } catch (error) {
-      console.error('Error fetching match:', error);
       toast.error('Failed to load match details');
     } finally {
       setLoading(false);
@@ -278,16 +263,7 @@ export default function TournamentMatchPage() {
   };
 
   const sendMessage = () => {
-    if (!newMessage.trim() || !socket) {
-      console.warn('%c⚠️ Cannot send message:', 'color: orange; font-weight: bold', { hasMessage: !!newMessage.trim(), hasSocket: !!socket });
-      return;
-    }
-
-    console.log('%c📤 Sending message:', 'color: green; font-weight: bold', { 
-      matchId, 
-      message: newMessage.trim().substring(0, 30),
-      user: user?.name 
-    });
+    if (!newMessage.trim() || !socket) return;
 
     socket.emit('send_message', {
       match_id: matchId,

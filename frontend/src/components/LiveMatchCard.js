@@ -87,7 +87,6 @@ export default function LiveMatchCard() {
           }
         }
       } catch (err) {
-        console.error('Error fetching live match:', err);
         setLiveMatch(MOCK_MATCH);
       } finally {
         setLoading(false);
@@ -105,7 +104,7 @@ export default function LiveMatchCard() {
         });
         setTeams(teamsMap);
       } catch (err) {
-        console.error('Error fetching teams:', err);
+        // Silent error handling
       }
     };
 

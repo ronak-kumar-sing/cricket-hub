@@ -29,11 +29,11 @@ import {
 } from '../components/ui/alert-dialog';
 import { toast } from 'sonner';
 import axios from 'axios';
-import { 
-  Users, 
-  Shield, 
-  Database, 
-  Settings, 
+import {
+  Users,
+  Shield,
+  Database,
+  Settings,
   Trash2,
   Edit,
   Search
@@ -73,7 +73,6 @@ export default function AdminPage() {
       setUsers(usersRes.data);
       setTeams(teamsRes.data);
     } catch (error) {
-      console.error('Error fetching admin data:', error);
       toast.error('Failed to load admin data');
     } finally {
       setLoading(false);
@@ -141,7 +140,7 @@ export default function AdminPage() {
     return <Badge className={colors[role] || colors.spectator}>{role}</Badge>;
   };
 
-  const filteredUsers = users.filter(u => 
+  const filteredUsers = users.filter(u =>
     u.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
     u.email?.toLowerCase().includes(searchQuery.toLowerCase())
   );
@@ -227,17 +226,17 @@ export default function AdminPage() {
                             </TableCell>
                             <TableCell className="text-right">
                               <div className="flex justify-end gap-2">
-                                <Button 
-                                  size="sm" 
+                                <Button
+                                  size="sm"
                                   variant="ghost"
                                   onClick={() => handleEditUser(userItem)}
                                   disabled={userItem.user_id === user?.user_id}
                                 >
                                   <Edit className="w-4 h-4" />
                                 </Button>
-                                <Button 
-                                  size="sm" 
-                                  variant="ghost" 
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
                                   className="text-destructive hover:text-destructive"
                                   onClick={() => {
                                     setSelectedUser(userItem);

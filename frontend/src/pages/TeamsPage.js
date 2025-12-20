@@ -47,7 +47,6 @@ export default function TeamsPage() {
       const response = await axios.get(`${API_URL}/api/teams`, { headers, withCredentials: true });
       setTeams(response.data);
     } catch (error) {
-      console.error('Error fetching teams:', error);
       toast.error('Failed to load teams');
     } finally {
       setLoading(false);
@@ -57,7 +56,7 @@ export default function TeamsPage() {
   const handleCreateTeam = async (e) => {
     e.preventDefault();
     setCreating(true);
-    
+
     try {
       const headers = { Authorization: `Bearer ${token}` };
       await axios.post(`${API_URL}/api/teams`, newTeam, { headers, withCredentials: true });
@@ -78,7 +77,7 @@ export default function TeamsPage() {
     }
   };
 
-  const filteredTeams = teams.filter(team => 
+  const filteredTeams = teams.filter(team =>
     team.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
     team.short_name.toLowerCase().includes(searchQuery.toLowerCase())
   );
@@ -94,7 +93,7 @@ export default function TeamsPage() {
               Manage all teams in the league
             </p>
           </div>
-          
+
           {(isAdmin || isManager) && (
             <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
               <DialogTrigger asChild>
@@ -224,9 +223,9 @@ export default function TeamsPage() {
                 <Card className="bg-surface/50 border-border/50 hover:border-primary/50 transition-all card-hover h-full">
                   <CardContent className="p-6">
                     <div className="flex items-start justify-between mb-4">
-                      <div 
+                      <div
                         className="w-16 h-16 rounded-xl flex items-center justify-center text-xl font-bold"
-                        style={{ 
+                        style={{
                           backgroundColor: team.primary_color + '20',
                           color: team.primary_color
                         }}

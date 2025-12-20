@@ -36,7 +36,6 @@ export const AuthProvider = ({ children }) => {
         setUser(response.data);
       }
     } catch (error) {
-      console.log('Not authenticated');
       setUser(null);
       setToken(null);
       localStorage.removeItem('auth_token');
@@ -93,13 +92,9 @@ export const AuthProvider = ({ children }) => {
     try {
       const { credential } = response;
 
-      console.log('Google callback received with credential');
-
       const authResponse = await axios.post(`${API_URL}/api/auth/google/callback`, {
         id_token: credential
       });
-
-      console.log('Auth response:', authResponse.data);
 
       const { access_token, user: userData } = authResponse.data;
 
@@ -110,15 +105,11 @@ export const AuthProvider = ({ children }) => {
       setToken(access_token);
       setUser(userData);
 
-      console.log('User set, redirecting to dashboard');
-
       // Wait for state to update before redirecting
       setTimeout(() => {
         window.location.href = '/dashboard';
       }, 500);
     } catch (error) {
-      console.error('Google OAuth callback error:', error);
-      console.error('Error details:', error.response?.data);
       alert('Login failed: ' + (error.response?.data?.detail || error.message));
       // ensure we clear any partial state
       try {
@@ -127,7 +118,7 @@ export const AuthProvider = ({ children }) => {
           withCredentials: true
         });
       } catch (err) {
-        console.error('Logout error during failed OAuth cleanup:', err);
+        // Silent error handling
       }
       localStorage.removeItem('auth_token');
       setToken(null);
@@ -142,7 +133,7 @@ export const AuthProvider = ({ children }) => {
         withCredentials: true
       });
     } catch (error) {
-      console.error('Logout error:', error);
+      // Silent error handling
     } finally {
       localStorage.removeItem('auth_token');
       setToken(null);

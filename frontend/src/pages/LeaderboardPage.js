@@ -38,7 +38,6 @@ export default function LeaderboardPage() {
       setBattingLeaders(battingRes.data);
       setBowlingLeaders(bowlingRes.data);
     } catch (error) {
-      console.error('Error fetching leaderboard:', error);
       toast.error('Failed to load leaderboard');
     } finally {
       setLoading(false);
