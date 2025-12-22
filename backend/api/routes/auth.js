@@ -1,13 +1,36 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const { v4: uuidv4 } = require('uuid');
+const { body, validationResult } = require('express-validator');
 const { User, Session } = require('../../models');
 const { authenticate, generateToken } = require('../../middleware');
 
 const router = express.Router();
 
+// Validation middleware
+const validateRegister = [
+  body('email').isEmail().withMessage('Invalid email address').normalizeEmail(),
+  body('password').isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
+  body('name').trim().notEmpty().withMessage('Name is required'),
+  body('role').optional().isIn(['admin', 'manager', 'spectator']).withMessage('Invalid role')
+];
+
+const validateLogin = [
+  body('email').isEmail().withMessage('Invalid email address').normalizeEmail(),
+  body('password').notEmpty().withMessage('Password is required')
+];
+
+// Middleware to handle validation errors
+const handleValidationErrors = (req, res, next) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ errors: errors.array() });
+  }
+  next();
+};
+
 // Register
-router.post('/register', async (req, res) => {
+router.post('/register', validateRegister, handleValidationErrors, async (req, res) => {
   try {
     const { email, password, name, role = 'spectator' } = req.body;
 
@@ -46,7 +69,7 @@ router.post('/register', async (req, res) => {
 });
 
 // Login
-router.post('/login', async (req, res) => {
+router.post('/login', validateLogin, handleValidationErrors, async (req, res) => {
   try {
     const { email, password } = req.body;
 

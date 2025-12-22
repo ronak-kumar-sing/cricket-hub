@@ -1,9 +1,43 @@
 const express = require('express');
 const { v4: uuidv4 } = require('uuid');
+const { body, param, validationResult } = require('express-validator');
 const { TournamentMatch, Tournament, Team } = require('../../models');
 const { authenticate, requireManagerOrAdmin } = require('../../middleware');
 
 const router = express.Router();
+
+// Validation middleware
+const validateMatchId = [
+  param('matchId').notEmpty().withMessage('Match ID is required')
+];
+
+const validateStartMatch = [
+  body('toss_winner').notEmpty().withMessage('Toss winner is required'),
+  body('toss_decision').isIn(['bat', 'bowl']).withMessage('Toss decision must be bat or bowl')
+];
+
+const validateUpdateScore = [
+  body('innings').isIn([1, 2]).withMessage('Innings must be 1 or 2'),
+  body('runs').isInt({ min: 0 }).withMessage('Runs must be a non-negative integer'),
+  body('wickets').isInt({ min: 0 }).withMessage('Wickets must be a non-negative integer'),
+  body('overs').isDecimal({ min: 0 }).withMessage('Overs must be a non-negative number'),
+  body('extras').optional().isInt({ min: 0 }).withMessage('Extras must be a non-negative integer')
+];
+
+const validateEndMatch = [
+  body('winner_id').optional().trim(),
+  body('result_summary').optional().trim(),
+  body('man_of_match').optional().trim()
+];
+
+// Middleware to handle validation errors
+const handleValidationErrors = (req, res, next) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ errors: errors.array() });
+  }
+  next()
+};
 
 let broadcastScoreUpdate = null;
 let broadcastTournamentUpdate = null;
@@ -69,7 +103,7 @@ router.get('/:matchId', async (req, res) => {
 });
 
 // Start match
-router.post('/:matchId/start', authenticate, requireManagerOrAdmin, async (req, res) => {
+router.post('/:matchId/start', authenticate, requireManagerOrAdmin, validateMatchId, validateStartMatch, handleValidationErrors, async (req, res) => {
   try {
     const { toss_winner, toss_decision } = req.body;
     const match = await TournamentMatch.findOne({ match_id: req.params.matchId });
@@ -114,7 +148,7 @@ router.post('/:matchId/start', authenticate, requireManagerOrAdmin, async (req, 
 });
 
 // Update score
-router.put('/:matchId/score', authenticate, requireManagerOrAdmin, async (req, res) => {
+router.put('/:matchId/score', authenticate, requireManagerOrAdmin, validateMatchId, validateUpdateScore, handleValidationErrors, async (req, res) => {
   try {
     const { innings, runs, wickets, overs, extras = 0 } = req.body;
     const match = await TournamentMatch.findOne({ match_id: req.params.matchId });
@@ -148,7 +182,7 @@ router.put('/:matchId/score', authenticate, requireManagerOrAdmin, async (req, r
 });
 
 // Switch innings
-router.post('/:matchId/switch-innings', authenticate, requireManagerOrAdmin, async (req, res) => {
+router.post('/:matchId/switch-innings', authenticate, requireManagerOrAdmin, validateMatchId, handleValidationErrors, async (req, res) => {
   try {
     const match = await TournamentMatch.findOne({ match_id: req.params.matchId });
 
@@ -182,7 +216,7 @@ router.post('/:matchId/switch-innings', authenticate, requireManagerOrAdmin, asy
 });
 
 // End match
-router.post('/:matchId/end', authenticate, requireManagerOrAdmin, async (req, res) => {
+router.post('/:matchId/end', authenticate, requireManagerOrAdmin, validateMatchId, validateEndMatch, handleValidationErrors, async (req, res) => {
   try {
     const { winner_id, result_summary, man_of_match } = req.body;
     const match = await TournamentMatch.findOne({ match_id: req.params.matchId });

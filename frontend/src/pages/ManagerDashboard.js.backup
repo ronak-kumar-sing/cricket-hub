@@ -20,9 +20,9 @@ import {
 } from '../components/ui/dialog';
 import { toast } from 'sonner';
 import axios from 'axios';
-import { 
-  Trophy, 
-  Plus, 
+import {
+  Trophy,
+  Plus,
   Users,
   User,
   Settings,
@@ -46,18 +46,18 @@ export default function ManagerDashboard() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('teams');
   const [loading, setLoading] = useState(true);
-  
+
   // Data states
   const [myTeams, setMyTeams] = useState([]);
   const [myTournaments, setMyTournaments] = useState([]);
   const [allPlayers, setAllPlayers] = useState([]);
-  
+
   // Dialog states
   const [teamDialogOpen, setTeamDialogOpen] = useState(false);
   const [playerDialogOpen, setPlayerDialogOpen] = useState(false);
   const [tournamentDialogOpen, setTournamentDialogOpen] = useState(false);
   const [creating, setCreating] = useState(false);
-  
+
   // Form states
   const [newTeam, setNewTeam] = useState({
     name: '',
@@ -66,7 +66,7 @@ export default function ManagerDashboard() {
     secondary_color: '#18181b',
     home_ground: ''
   });
-  
+
   const [newPlayer, setNewPlayer] = useState({
     name: '',
     email: '',
@@ -76,7 +76,7 @@ export default function ManagerDashboard() {
     batting_style: 'right-hand',
     bowling_style: ''
   });
-  
+
   const [newTournament, setNewTournament] = useState({
     name: '',
     sport_type: 'cricket',
@@ -107,8 +107,8 @@ export default function ManagerDashboard() {
       ]);
 
       // Filter teams managed by current user (or all for admin)
-      const managedTeams = isAdmin 
-        ? teamsRes.data 
+      const managedTeams = isAdmin
+        ? teamsRes.data
         : teamsRes.data.filter(t => t.manager_id === user?.user_id);
       setMyTeams(managedTeams);
 
@@ -138,7 +138,7 @@ export default function ManagerDashboard() {
       toast.error('Please fill in required fields');
       return;
     }
-    
+
     setCreating(true);
     try {
       const headers = { Authorization: `Bearer ${token}` };
@@ -166,7 +166,7 @@ export default function ManagerDashboard() {
       toast.error('Please fill in required fields');
       return;
     }
-    
+
     setCreating(true);
     try {
       const headers = { Authorization: `Bearer ${token}` };
@@ -199,7 +199,7 @@ export default function ManagerDashboard() {
       toast.error('Please enter tournament name');
       return;
     }
-    
+
     setCreating(true);
     try {
       const headers = { Authorization: `Bearer ${token}` };
@@ -222,7 +222,7 @@ export default function ManagerDashboard() {
     if (!window.confirm('Are you sure you want to delete this team? All players will also be deleted.')) {
       return;
     }
-    
+
     try {
       const headers = { Authorization: `Bearer ${token}` };
       await axios.delete(`${API_URL}/api/teams/${teamId}`, { headers, withCredentials: true });
@@ -237,7 +237,7 @@ export default function ManagerDashboard() {
     if (!window.confirm('Are you sure you want to delete this player?')) {
       return;
     }
-    
+
     try {
       const headers = { Authorization: `Bearer ${token}` };
       await axios.delete(`${API_URL}/api/players/${playerId}`, { headers, withCredentials: true });
@@ -468,9 +468,9 @@ export default function ManagerDashboard() {
                   <Card key={team.team_id} className="bg-surface/50 border-border/50 hover:border-primary/50 transition-all">
                     <CardContent className="p-6">
                       <div className="flex items-start justify-between mb-4">
-                        <div 
+                        <div
                           className="w-16 h-16 rounded-xl flex items-center justify-center text-2xl font-bold"
-                          style={{ 
+                          style={{
                             backgroundColor: team.primary_color + '20',
                             color: team.primary_color
                           }}
@@ -682,14 +682,14 @@ export default function ManagerDashboard() {
               <div className="space-y-6">
                 {myTeams.map((team) => {
                   const teamPlayers = allPlayers.filter(p => p.team_id === team.team_id);
-                  
+
                   return (
                     <Card key={team.team_id} className="bg-surface/50 border-border/50">
                       <CardHeader>
                         <div className="flex items-center gap-3">
-                          <div 
+                          <div
                             className="w-10 h-10 rounded-lg flex items-center justify-center text-sm font-bold"
-                            style={{ 
+                            style={{
                               backgroundColor: team.primary_color + '20',
                               color: team.primary_color
                             }}
@@ -706,8 +706,8 @@ export default function ManagerDashboard() {
                         {teamPlayers.length > 0 ? (
                           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
                             {teamPlayers.map((player) => (
-                              <div 
-                                key={player.player_id} 
+                              <div
+                                key={player.player_id}
                                 className="bg-muted/30 rounded-lg p-4 text-center hover:bg-muted/50 transition-colors group relative"
                               >
                                 <button
@@ -716,9 +716,9 @@ export default function ManagerDashboard() {
                                 >
                                   <Trash2 className="w-4 h-4 text-destructive" />
                                 </button>
-                                <div 
+                                <div
                                   className="w-12 h-12 mx-auto rounded-full flex items-center justify-center text-lg font-bold mb-2"
-                                  style={{ 
+                                  style={{
                                     backgroundColor: team.primary_color + '30',
                                     color: team.primary_color
                                   }}
@@ -737,8 +737,8 @@ export default function ManagerDashboard() {
                           <div className="text-center py-8 text-muted-foreground">
                             <User className="w-12 h-12 mx-auto mb-2 opacity-50" />
                             <p>No players in this team yet</p>
-                            <Button 
-                              variant="link" 
+                            <Button
+                              variant="link"
                               className="mt-2"
                               onClick={() => {
                                 setNewPlayer({ ...newPlayer, team_id: team.team_id });
@@ -780,8 +780,8 @@ export default function ManagerDashboard() {
                     <div className="grid grid-cols-2 gap-4">
                       <div
                         className={`p-4 rounded-lg border-2 cursor-pointer transition-all ${
-                          newTournament.sport_type === 'cricket' 
-                            ? 'border-primary bg-primary/10' 
+                          newTournament.sport_type === 'cricket'
+                            ? 'border-primary bg-primary/10'
                             : 'border-border hover:border-primary/50'
                         }`}
                         onClick={() => setNewTournament({ ...newTournament, sport_type: 'cricket' })}
@@ -793,8 +793,8 @@ export default function ManagerDashboard() {
                       </div>
                       <div
                         className={`p-4 rounded-lg border-2 cursor-pointer transition-all ${
-                          newTournament.sport_type === 'football' 
-                            ? 'border-primary bg-primary/10' 
+                          newTournament.sport_type === 'football'
+                            ? 'border-primary bg-primary/10'
                             : 'border-border hover:border-primary/50'
                         }`}
                         onClick={() => setNewTournament({ ...newTournament, sport_type: 'football' })}

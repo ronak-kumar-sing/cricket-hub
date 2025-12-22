@@ -1,9 +1,29 @@
 const express = require('express');
 const { v4: uuidv4 } = require('uuid');
+const { body, param, query, validationResult } = require('express-validator');
 const { User, Session } = require('../../models');
 const { authenticate, requireAdmin } = require('../../middleware');
 
 const router = express.Router();
+
+// Validation middleware
+const validateUserId = [
+  param('userId').notEmpty().withMessage('User ID is required')
+];
+
+const validateUserRole = [
+  query('role').isIn(['admin', 'manager', 'spectator']).withMessage('Invalid role'),
+  query('team_id').optional().trim()
+];
+
+// Middleware to handle validation errors
+const handleValidationErrors = (req, res, next) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ errors: errors.array() });
+  }
+  next();
+};
 
 // Get all users
 router.get('/users', authenticate, requireAdmin, async (req, res) => {
@@ -16,7 +36,7 @@ router.get('/users', authenticate, requireAdmin, async (req, res) => {
 });
 
 // Update user role
-router.put('/users/:userId/role', authenticate, requireAdmin, async (req, res) => {
+router.put('/users/:userId/role', authenticate, requireAdmin, validateUserId, validateUserRole, handleValidationErrors, async (req, res) => {
   try {
     const { role, team_id } = req.query;
     const validRoles = ['admin', 'manager', 'spectator'];
@@ -38,7 +58,7 @@ router.put('/users/:userId/role', authenticate, requireAdmin, async (req, res) =
 });
 
 // Delete user
-router.delete('/users/:userId', authenticate, requireAdmin, async (req, res) => {
+router.delete('/users/:userId', authenticate, requireAdmin, validateUserId, handleValidationErrors, async (req, res) => {
   try {
     if (req.user.user_id === req.params.userId) {
       return res.status(400).json({ detail: 'Cannot delete your own account' });

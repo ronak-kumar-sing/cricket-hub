@@ -1,9 +1,36 @@
 const express = require('express');
 const { v4: uuidv4 } = require('uuid');
+const { body, param, validationResult } = require('express-validator');
 const { Tournament, TournamentMatch, Team } = require('../../models');
 const { authenticate, requireManagerOrAdmin } = require('../../middleware');
 
 const router = express.Router();
+
+// Validation middleware
+const validateCreateTournament = [
+  body('name').trim().notEmpty().withMessage('Tournament name is required'),
+  body('sport_type').optional().isIn(['cricket', 'football']).withMessage('Invalid sport type'),
+  body('format').optional().isIn(['knockout', 'round-robin', 'group-knockout']).withMessage('Invalid format'),
+  body('teams').optional().isArray().withMessage('Teams must be an array'),
+  body('overs').optional().isInt({ min: 1 }).withMessage('Overs must be a positive integer')
+];
+
+const validateTournamentId = [
+  param('tournamentId').notEmpty().withMessage('Tournament ID is required')
+];
+
+const validateAddTeam = [
+  body('team_id').trim().notEmpty().withMessage('Team ID is required')
+];
+
+// Middleware to handle validation errors
+const handleValidationErrors = (req, res, next) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ errors: errors.array() });
+  }
+  next();
+};
 
 // Broadcast function (to be imported from socket handlers)
 let broadcastTournamentUpdate = null;
@@ -55,7 +82,7 @@ router.get('/:tournamentId', async (req, res) => {
 });
 
 // Create tournament
-router.post('/', authenticate, requireManagerOrAdmin, async (req, res) => {
+router.post('/', authenticate, requireManagerOrAdmin, validateCreateTournament, handleValidationErrors, async (req, res) => {
   try {
     const { name, sport_type, format, teams, venue, overs, start_date, match_interval_hours } = req.body;
 
@@ -109,7 +136,7 @@ router.put('/:tournamentId', authenticate, requireManagerOrAdmin, async (req, re
 });
 
 // Add team to tournament
-router.post('/:tournamentId/teams', authenticate, requireManagerOrAdmin, async (req, res) => {
+router.post('/:tournamentId/teams', authenticate, requireManagerOrAdmin, validateTournamentId, validateAddTeam, handleValidationErrors, async (req, res) => {
   try {
     const { team_id } = req.body;
     const tournament = await Tournament.findOne({ tournament_id: req.params.tournamentId });
@@ -154,7 +181,7 @@ router.delete('/:tournamentId/teams/:teamId', authenticate, requireManagerOrAdmi
 });
 
 // Generate bracket and start tournament
-router.post('/:tournamentId/generate-bracket', authenticate, requireManagerOrAdmin, async (req, res) => {
+router.post('/:tournamentId/generate-bracket', authenticate, requireManagerOrAdmin, validateTournamentId, handleValidationErrors, async (req, res) => {
   try {
     const tournament = await Tournament.findOne({ tournament_id: req.params.tournamentId });
 

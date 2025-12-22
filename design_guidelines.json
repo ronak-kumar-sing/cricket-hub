@@ -23,19 +23,27 @@
       "headings": {
         "family": "Chivo, sans-serif",
         "usage": "Page titles, Section headers, Hero text",
-        "weights": ["900", "700"],
+        "weights": [
+          "900",
+          "700"
+        ],
         "className": "font-chivo tracking-tight"
       },
       "body": {
         "family": "Manrope, sans-serif",
         "usage": "General text, descriptions, form labels",
-        "weights": ["400", "500"],
+        "weights": [
+          "400",
+          "500"
+        ],
         "className": "font-manrope"
       },
       "mono": {
         "family": "JetBrains Mono, monospace",
         "usage": "Stats, Scores, Leaderboards, Timers",
-        "weights": ["500"],
+        "weights": [
+          "500"
+        ],
         "className": "font-mono"
       }
     },
