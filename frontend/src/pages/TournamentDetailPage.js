@@ -210,6 +210,7 @@ export default function TournamentDetailPage() {
   };
 
   const getRoundName = (round, totalRounds) => {
+    if (tournament?.bracket_data?.type === 'round-robin') return `Round ${round}`;
     if (round === totalRounds) return 'Final';
     if (round === totalRounds - 1) return 'Semi-Finals';
     if (round === totalRounds - 2) return 'Quarter-Finals';
@@ -535,7 +536,9 @@ export default function TournamentDetailPage() {
         {tournament.status !== 'draft' && matches.length > 0 && (
           <Card className="bg-surface/50 border-border/50">
             <CardHeader>
-              <CardTitle className="font-chivo text-lg">Tournament Bracket</CardTitle>
+              <CardTitle className="font-chivo text-lg">
+                {tournament.bracket_data?.type === 'round-robin' ? 'Fixtures' : 'Tournament Bracket'}
+              </CardTitle>
             </CardHeader>
             <CardContent>
               <ScrollArea className="w-full">

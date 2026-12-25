@@ -1,11 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
-import { Separator } from '../components/ui/separator';
+import GoogleSignInButton from '../components/GoogleSignInButton';
 import { toast } from 'sonner';
 import { Trophy, Mail, Lock, Loader2 } from 'lucide-react';
 
@@ -15,26 +15,6 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const { login, handleGoogleCallback } = useAuth();
   const navigate = useNavigate();
-
-  useEffect(() => {
-    // Initialize Google Sign-In button
-    if (window.google && handleGoogleCallback) {
-      window.google.accounts.id.initialize({
-        client_id: process.env.REACT_APP_GOOGLE_CLIENT_ID,
-        callback: handleGoogleCallback
-      });
-
-      window.google.accounts.id.renderButton(
-        document.getElementById('google-signin-button'),
-        {
-          theme: 'outline',
-          size: 'large',
-          width: 400,
-          text: 'continue_with'
-        }
-      );
-    }
-  }, [handleGoogleCallback]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -80,15 +60,11 @@ export default function LoginPage() {
             <CardDescription>Sign in to your account to continue</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
-            {/* Google Login */}
-            <div id="google-signin-button" className="w-full flex justify-center"></div>
-
-            <div className="relative">
-              <Separator />
-              <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-surface px-2 text-xs text-muted-foreground">
-                or continue with email
-              </span>
-            </div>
+            <GoogleSignInButton
+              onCredential={handleGoogleCallback}
+              text="continue_with"
+              dividerLabel="or continue with email"
+            />
 
             {/* Email Login Form */}
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -110,12 +86,7 @@ export default function LoginPage() {
               </div>
 
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="password">Password</Label>
-                  <Link to="/forgot-password" className="text-xs text-primary hover:underline">
-                    Forgot password?
-                  </Link>
-                </div>
+                <Label htmlFor="password">Password</Label>
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                   <Input

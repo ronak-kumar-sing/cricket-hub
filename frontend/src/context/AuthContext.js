@@ -21,20 +21,15 @@ export const AuthProvider = ({ children }) => {
   const checkAuth = useCallback(async () => {
     try {
       const storedToken = localStorage.getItem('auth_token');
-      if (storedToken) {
-        const response = await axios.get(`${API_URL}/api/auth/me`, {
-          headers: { Authorization: `Bearer ${storedToken}` },
-          withCredentials: true
-        });
-        setUser(response.data);
-        setToken(storedToken);
-      } else {
-        // Try cookie-based auth
-        const response = await axios.get(`${API_URL}/api/auth/me`, {
-          withCredentials: true
-        });
-        setUser(response.data);
-      }
+      // Signed-out visitors have nothing to check.
+      if (!storedToken) return;
+
+      const response = await axios.get(`${API_URL}/api/auth/me`, {
+        headers: { Authorization: `Bearer ${storedToken}` },
+        withCredentials: true
+      });
+      setUser(response.data);
+      setToken(storedToken);
     } catch (error) {
       setUser(null);
       setToken(null);
@@ -62,7 +57,7 @@ export const AuthProvider = ({ children }) => {
     } catch (error) {
       return {
         success: false,
-        error: error.response?.data?.detail || 'Login failed'
+        error: error.response?.data?.detail || error.response?.data?.errors?.[0]?.msg || 'Login failed'
       };
     }
   };
@@ -83,7 +78,7 @@ export const AuthProvider = ({ children }) => {
     } catch (error) {
       return {
         success: false,
-        error: error.response?.data?.detail || 'Registration failed'
+        error: error.response?.data?.detail || error.response?.data?.errors?.[0]?.msg || 'Registration failed'
       };
     }
   };

@@ -15,12 +15,12 @@ import {
   Trophy,
   Calendar,
   BarChart3,
-  Settings,
   LogOut,
   Menu,
   X,
   Shield,
-  Target
+  Target,
+  User,
 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -39,6 +39,7 @@ export const Navbar = () => {
   const publicNavLinks = [
     { path: '/teams', label: 'Teams', icon: Users },
     { path: '/tournaments', label: 'Tournaments', icon: Target },
+    { path: '/players', label: 'Players', icon: User },
     { path: '/leaderboard', label: 'Leaderboard', icon: BarChart3 },
   ];
 
@@ -123,10 +124,6 @@ export const Navbar = () => {
                     <DropdownMenuItem onClick={() => navigate('/dashboard')} className="cursor-pointer">
                       <LayoutDashboard className="w-4 h-4 mr-2" />
                       Dashboard
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => navigate('/settings')} className="cursor-pointer">
-                      <Settings className="w-4 h-4 mr-2" />
-                      Settings
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onClick={handleLogout} className="cursor-pointer text-destructive">

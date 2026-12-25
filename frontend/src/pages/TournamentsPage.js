@@ -196,7 +196,6 @@ export default function TournamentsPage() {
                         <SelectContent>
                           <SelectItem value="knockout">Knockout</SelectItem>
                           <SelectItem value="round-robin">Round Robin</SelectItem>
-                          <SelectItem value="group-knockout">Group + Knockout</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
