@@ -3,8 +3,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
 const http = require('http');
-const { Server } = require('socket.io');
-const { v4: uuidv4 } = require('uuid');
+const { attachSockets } = require('./socket');
 
 // Import routes
 const authRoutes = require('./api/routes/auth');
@@ -17,8 +16,7 @@ const adminRoutes = require('./api/routes/admin');
 const chatRoutes = require('./api/routes/chat');
 const aiRoutes = require('./api/routes/ai');
 
-const { User, Session, Team, Player, Tournament, TournamentMatch, ChatMessage, Prediction } = require('./models');
-const { authenticate, requireAdmin, requireManagerOrAdmin, generateToken } = require('./middleware');
+const { TournamentMatch } = require('./models');
 
 const app = express();
 const server = http.createServer(app);
@@ -42,9 +40,6 @@ app.use(cors({
   allowedHeaders: ['Content-Type','Authorization']
 }));
 
-// Ensure preflight requests are handled
-app.options('*', cors());
-
 app.use(express.json());
 
 // Cookie parser middleware
@@ -60,27 +55,8 @@ app.use((req, res, next) => {
   next();
 });
 
-// ==================== DATABASE ====================
-const MONGO_URL = process.env.MONGO_URL;
-const DB_NAME = process.env.DB_NAME || 'cricket_league';
-
-mongoose.connect(`${MONGO_URL}/${DB_NAME}`)
-  .then(() => {})
-  .catch(err => console.error('MongoDB connection error:', err));
-
 // ==================== SOCKET.IO ====================
-const io = new Server(server, {
-  cors: {
-    origin: allowedOrigins,
-    methods: ['GET', 'POST'],
-    credentials: true,
-    allowedHeaders: ['Content-Type', 'Authorization']
-  },
-  transports: ['websocket', 'polling']
-});
-
-const activeUsers = new Map();
-const liveScoreViewers = new Map();
+const io = attachSockets(server, allowedOrigins);
 
 // Broadcast functions
 const broadcastScoreUpdate = (matchId, tournamentId, matchData) => {
@@ -97,101 +73,6 @@ const broadcastTournamentUpdate = (tournamentId, data) => {
 // Pass broadcast functions to routes
 tournamentsRoutes.setBroadcastFunctions(broadcastScoreUpdate, broadcastTournamentUpdate);
 matchesRoutes.setBroadcastFunctions(broadcastScoreUpdate, broadcastTournamentUpdate);
-
-// Socket.IO handlers
-io.on('connection', (socket) => {
-
-
-  // Join match room for live chat
-  socket.on('join_match', async ({ match_id, user }) => {
-    socket.join(`match_${match_id}`);
-    socket.matchId = match_id;
-    socket.user = user;
-
-    if (!activeUsers.has(match_id)) {
-      activeUsers.set(match_id, new Set());
-    }
-    activeUsers.get(match_id).add(user?.name || 'Anonymous');
-
-    try {
-      const recentMessages = await ChatMessage.find({ match_id })
-        .sort({ created_at: -1 })
-        .limit(50)
-        .select('-_id -__v');
-
-      socket.emit('recent_messages', recentMessages.reverse());
-      io.to(`match_${match_id}`).emit('viewer_count', activeUsers.get(match_id).size);
-    } catch (error) {
-      // Silent error handling
-    }
-  });
-
-  // Join tournament room
-  socket.on('join_tournament', ({ tournament_id, user }) => {
-    socket.join(`tournament_${tournament_id}`);
-    socket.tournamentId = tournament_id;
-
-    if (!liveScoreViewers.has(tournament_id)) {
-      liveScoreViewers.set(tournament_id, new Set());
-    }
-    liveScoreViewers.get(tournament_id).add(socket.id);
-
-    const viewerCount = liveScoreViewers.get(tournament_id).size;
-    io.to(`tournament_${tournament_id}`).emit('tournament_viewer_count', viewerCount);
-  });
-
-  // Send chat message
-  socket.on('send_message', async ({ match_id, message, user }) => {
-    try {
-      const messageId = uuidv4();
-      const msg = new ChatMessage({
-        message_id: messageId,
-        match_id,
-        user_name: user?.name || 'Anonymous',
-        user_id: user?.user_id || 'anonymous',
-        user_picture: user?.picture || null,
-        message,
-        created_at: new Date()
-      });
-      await msg.save();
-
-      io.to(`match_${match_id}`).emit('new_message', {
-        message_id: messageId,
-        user_name: user?.name || 'Anonymous',
-        user_id: user?.user_id || 'anonymous',
-        user_picture: user?.picture || null,
-        message,
-        created_at: msg.created_at
-      });
-    } catch (error) {
-      socket.emit('chat_error', { error: 'Failed to send message' });
-    }
-  });
-
-  // Leave rooms
-  socket.on('leave_match', ({ match_id }) => {
-    socket.leave(`match_${match_id}`);
-    if (activeUsers.has(match_id) && socket.user) {
-      activeUsers.get(match_id).delete(socket.user?.name || 'Anonymous');
-    }
-  });
-
-  socket.on('leave_tournament', ({ tournament_id }) => {
-    socket.leave(`tournament_${tournament_id}`);
-    if (liveScoreViewers.has(tournament_id)) {
-      liveScoreViewers.get(tournament_id).delete(socket.id);
-    }
-  });
-
-  socket.on('disconnect', () => {
-    if (socket.matchId && activeUsers.has(socket.matchId) && socket.user) {
-      activeUsers.get(socket.matchId).delete(socket.user?.name || 'Anonymous');
-    }
-    if (socket.tournamentId && liveScoreViewers.has(socket.tournamentId)) {
-      liveScoreViewers.get(socket.tournamentId).delete(socket.id);
-    }
-  });
-});
 
 // ==================== API ROUTES ====================
 
@@ -219,7 +100,7 @@ app.use('/api/ai', aiRoutes);
 app.get('/api/matches/live', async (req, res) => {
   try {
     const matches = await TournamentMatch.find({ status: 'live' })
-      .sort({ scheduled_time: -1 })
+      .sort({ match_date: -1 })
       .select('-_id -__v');
     res.json(matches);
   } catch (error) {
@@ -232,7 +113,7 @@ app.get('/api/matches/upcoming', async (req, res) => {
     const matches = await TournamentMatch.find({
       status: { $in: ['scheduled', 'pending'] }
     })
-      .sort({ scheduled_time: 1 })
+      .sort({ match_date: 1 })
       .limit(10)
       .select('-_id -__v');
     res.json(matches);
@@ -241,8 +122,32 @@ app.get('/api/matches/upcoming', async (req, res) => {
   }
 });
 
-// ==================== SERVER ====================
-const PORT = process.env.PORT || 8001;
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Server running on port ${PORT}`);
+// Errors raised before a route runs (bad JSON, blocked origin).
+app.use((error, req, res, next) => {
+  if (error.message === 'CORS not allowed') {
+    return res.status(403).json({ detail: 'Origin not allowed' });
+  }
+  if (error.type === 'entity.parse.failed') {
+    return res.status(400).json({ detail: 'Request body is not valid JSON' });
+  }
+  console.error('Unhandled error:', error);
+  res.status(500).json({ detail: 'Internal server error' });
 });
+
+// ==================== SERVER ====================
+// Tests import the app and start it themselves.
+if (require.main === module) {
+  const { MONGO_URL, DB_NAME = 'cricket_league', PORT = 8001 } = process.env;
+  if (!MONGO_URL) {
+    throw new Error('MONGO_URL is not set. See .env.example.');
+  }
+
+  mongoose.connect(`${MONGO_URL}/${DB_NAME}`)
+    .catch(err => console.error('MongoDB connection error:', err));
+
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`Server running on port ${PORT}`);
+  });
+}
+
+module.exports = { app, server, io };

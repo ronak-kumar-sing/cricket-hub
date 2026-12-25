@@ -1,14 +1,15 @@
-import { BrowserRouter, Routes, Route, useLocation, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Toaster } from "sonner";
 import { AuthProvider } from "./context/AuthContext";
 import { SocketProvider } from "./context/SocketContext";
 import LandingPage from "./pages/LandingPage";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
-import AuthCallback from "./pages/AuthCallback";
 import Dashboard from "./pages/Dashboard";
 import TeamsPage from "./pages/TeamsPage";
 import TeamDetailPage from "./pages/TeamDetailPage";
+import PlayersPage from "./pages/PlayersPage";
+import PlayerDetailPage from "./pages/PlayerDetailPage";
 import LeaderboardPage from "./pages/LeaderboardPage";
 import AdminPage from "./pages/AdminPage";
 import ManagerDashboard from "./pages/ManagerDashboard";
@@ -20,19 +21,11 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import "./App.css";
 
 function AppRouter() {
-  const location = useLocation();
-  
-  // Check URL fragment for session_id (OAuth callback)
-  if (location.hash?.includes('session_id=')) {
-    return <AuthCallback />;
-  }
-  
   return (
     <Routes>
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
-      <Route path="/auth/callback" element={<AuthCallback />} />
       
       {/* Protected Routes */}
       <Route path="/dashboard" element={
@@ -42,6 +35,8 @@ function AppRouter() {
       } />
       <Route path="/teams" element={<TeamsPage />} />
       <Route path="/teams/:teamId" element={<TeamDetailPage />} />
+      <Route path="/players" element={<PlayersPage />} />
+      <Route path="/players/:playerId" element={<PlayerDetailPage />} />
       <Route path="/leaderboard" element={<LeaderboardPage />} />
       <Route path="/admin" element={
         <ProtectedRoute requiredRole="admin">

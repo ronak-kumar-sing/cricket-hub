@@ -50,46 +50,39 @@ export default function LandingPage() {
     {
       icon: Users,
       title: 'Team Management',
-      description: 'Create and manage teams with detailed rosters, player stats, and team analytics.',
+      description: 'Create teams, add players and keep their career stats.',
       color: 'text-neon-green'
     },
     {
       icon: Calendar,
       title: 'Match Scheduling',
-      description: 'Automated round-robin scheduling with conflict detection and venue management.',
+      description: 'Knockout brackets and round-robin schedules generated with match dates.',
       color: 'text-neon-blue'
     },
     {
       icon: Zap,
       title: 'Live Updates',
-      description: 'Real-time score updates and notifications during live matches.',
+      description: 'Ball-by-ball score updates and match chat over WebSockets.',
       color: 'text-neon-pink'
     },
     {
       icon: BarChart3,
       title: 'Statistics',
-      description: 'Comprehensive player and team statistics with leaderboards.',
+      description: 'Player statistics with batting and bowling leaderboards.',
       color: 'text-neon-green'
     },
     {
       icon: Shield,
       title: 'Role-Based Access',
-      description: 'Different access levels for admins, managers, players, and spectators.',
+      description: 'Admins, team managers and spectators each get their own controls.',
       color: 'text-neon-blue'
     },
     {
       icon: Trophy,
       title: 'Standings',
-      description: 'Auto-updated league standings with points table and net run rate.',
+      description: 'A points table with net run rate, updated after every match.',
       color: 'text-neon-pink'
     }
-  ];
-
-  const stats = [
-    { value: '100+', label: 'Teams Managed' },
-    { value: '1000+', label: 'Matches Tracked' },
-    { value: '5000+', label: 'Players Registered' },
-    { value: '99.9%', label: 'Uptime' }
   ];
 
   return (
@@ -170,25 +163,14 @@ export default function LandingPage() {
                     <ArrowRight className="w-4 h-4 ml-2 group-hover:translate-x-1 transition-transform" />
                   </Button>
                 </Link>
-                <Button size="lg" variant="outline" className="w-full sm:w-auto group" data-testid="watch-demo-btn">
-                  <Play className="w-4 h-4 mr-2" />
-                  Watch Demo
-                </Button>
+                <Link to="/tournaments">
+                  <Button size="lg" variant="outline" className="w-full sm:w-auto group" data-testid="browse-tournaments-btn">
+                    <Play className="w-4 h-4 mr-2" />
+                    Browse Tournaments
+                  </Button>
+                </Link>
               </div>
 
-              {/* Stats */}
-              <div
-                id="hero-stats"
-                data-animate
-                className={`grid grid-cols-2 sm:grid-cols-4 gap-6 pt-8 border-t border-border/50 transition-all duration-700 delay-400 ${isVisible['hero-stats'] ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}
-              >
-                {stats.map((stat, index) => (
-                  <div key={index} className="text-center sm:text-left">
-                    <div className="font-mono text-2xl font-bold text-primary">{stat.value}</div>
-                    <div className="text-sm text-muted-foreground">{stat.label}</div>
-                  </div>
-                ))}
-              </div>
             </div>
 
             {/* Hero Image/Card */}
@@ -268,7 +250,7 @@ export default function LandingPage() {
               <div className="flex flex-col sm:flex-row gap-4 justify-center">
                 <Link to="/register">
                   <Button size="lg" className="neon-glow-green" data-testid="cta-get-started-btn">
-                    Start Free Trial
+                    Create an Account
                     <ChevronRight className="w-4 h-4 ml-2" />
                   </Button>
                 </Link>

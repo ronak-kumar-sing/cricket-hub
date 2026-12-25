@@ -1,30 +1,35 @@
 const express = require('express');
-const { Team, Player } = require('../../models');
+const { Team, Player, TournamentMatch } = require('../../models');
+const { netRunRates } = require('../../lib/nrr');
+const { sendError } = require('../../lib/errors');
 
 const router = express.Router();
 
 // Get standings
 router.get('/standings', async (req, res) => {
   try {
-    const teams = await Team.find().sort({ points: -1, net_run_rate: -1 }).select('-_id -__v');
+    const teams = await Team.find().select('-_id -__v');
+    const rates = netRunRates(await TournamentMatch.find({ status: 'completed' }));
 
-    const result = teams.map((team, idx) => ({
-      position: idx + 1,
-      team_id: team.team_id,
-      name: team.name,
-      short_name: team.short_name,
-      logo_url: team.logo_url,
-      matches_played: team.matches_played,
-      won: team.matches_won,
-      lost: team.matches_lost,
-      drawn: team.matches_drawn,
-      points: team.points,
-      nrr: team.net_run_rate
-    }));
+    const result = teams
+      .map((team) => ({
+        team_id: team.team_id,
+        name: team.name,
+        short_name: team.short_name,
+        logo_url: team.logo_url,
+        matches_played: team.matches_played,
+        won: team.matches_won,
+        lost: team.matches_lost,
+        drawn: team.matches_drawn,
+        points: team.points,
+        nrr: rates[team.team_id] || 0
+      }))
+      .sort((a, b) => b.points - a.points || b.nrr - a.nrr)
+      .map((row, index) => ({ position: index + 1, ...row }));
 
     res.json(result);
   } catch (error) {
-    res.status(500).json({ detail: 'Failed to fetch standings' });
+    sendError(res, error, 'Failed to fetch standings');
   }
 });
 

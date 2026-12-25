@@ -205,10 +205,10 @@ export default function Dashboard() {
             </p>
           </div>
           {(user?.role === 'admin' || user?.role === 'manager') && (
-            <Link to="/matches">
+            <Link to="/manager">
               <Button className="neon-glow-green" data-testid="new-match-btn">
                 <Calendar className="w-4 h-4 mr-2" />
-                Schedule Match
+                Manage League
               </Button>
             </Link>
           )}
@@ -235,14 +235,14 @@ export default function Dashboard() {
             value={stats.liveMatches}
             icon={Zap}
             color="bg-neon-pink/20 text-neon-pink"
-            href="/matches?status=live"
+            href="/tournaments"
           />
           <StatCard
             title="Upcoming"
             value={stats.upcomingMatches}
             icon={Calendar}
             color="bg-muted text-muted-foreground"
-            href="/matches?status=scheduled"
+            href="/tournaments"
           />
         </div>
 
@@ -254,7 +254,7 @@ export default function Dashboard() {
                 <span className="w-2 h-2 rounded-full bg-neon-pink pulse-live" />
                 Live Matches
               </h2>
-              <Link to="/matches?status=live" className="text-sm text-primary hover:underline flex items-center gap-1">
+              <Link to="/tournaments" className="text-sm text-primary hover:underline flex items-center gap-1">
                 View all <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
@@ -267,7 +267,7 @@ export default function Dashboard() {
               </Card>
             ) : liveMatches.length > 0 ? (
               liveMatches.map((match) => (
-                <Link key={match.match_id} to={`/matches/${match.match_id}`}>
+                <Link key={match.match_id} to={`/tournament-matches/${match.match_id}`}>
                   <Card className="bg-surface/50 border-border/50 hover:border-neon-pink/50 transition-all card-hover">
                     <CardContent className="p-6">
                       <div className="flex items-center justify-between mb-4">
@@ -316,7 +316,7 @@ export default function Dashboard() {
                 <CardContent className="p-8 text-center">
                   <Zap className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
                   <p className="text-muted-foreground">No live matches at the moment</p>
-                  <Link to="/matches?status=scheduled">
+                  <Link to="/tournaments">
                     <Button variant="link" className="mt-2">View upcoming matches</Button>
                   </Link>
                 </CardContent>
@@ -326,7 +326,7 @@ export default function Dashboard() {
             {/* Upcoming Matches */}
             <div className="flex items-center justify-between mt-8">
               <h2 className="font-chivo text-xl font-bold">Upcoming Matches</h2>
-              <Link to="/matches?status=scheduled" className="text-sm text-primary hover:underline flex items-center gap-1">
+              <Link to="/tournaments" className="text-sm text-primary hover:underline flex items-center gap-1">
                 View all <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
@@ -344,7 +344,7 @@ export default function Dashboard() {
             ) : upcomingMatches.length > 0 ? (
               <div className="space-y-3">
                 {upcomingMatches.map((match) => (
-                  <Link key={match.match_id} to={`/matches/${match.match_id}`}>
+                  <Link key={match.match_id} to={`/tournament-matches/${match.match_id}`}>
                     <Card className="bg-surface/50 border-border/50 hover:border-primary/50 transition-all card-hover mb-3">
                       <CardContent className="p-4">
                         <div className="flex items-center justify-between gap-4">

@@ -134,7 +134,6 @@ export default function AdminPage() {
     const colors = {
       admin: 'bg-neon-pink/20 text-neon-pink border-neon-pink/50',
       manager: 'bg-secondary/20 text-secondary border-secondary/50',
-      player: 'bg-primary/20 text-primary border-primary/50',
       spectator: 'bg-muted text-muted-foreground'
     };
     return <Badge className={colors[role] || colors.spectator}>{role}</Badge>;
@@ -330,21 +329,23 @@ export default function AdminPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="spectator">Spectator</SelectItem>
-                    <SelectItem value="player">Player</SelectItem>
                     <SelectItem value="manager">Manager</SelectItem>
                     <SelectItem value="admin">Admin</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-              {(editForm.role === 'manager' || editForm.role === 'player') && (
+              {editForm.role === 'manager' && (
                 <div className="space-y-2">
-                  <Label>Assign to Team</Label>
-                  <Select value={editForm.team_id} onValueChange={(v) => setEditForm({ ...editForm, team_id: v })}>
+                  <Label>Make manager of</Label>
+                  <Select
+                    value={editForm.team_id || 'none'}
+                    onValueChange={(v) => setEditForm({ ...editForm, team_id: v === 'none' ? '' : v })}
+                  >
                     <SelectTrigger>
                       <SelectValue placeholder="Select team" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="">No Team</SelectItem>
+                      <SelectItem value="none">No change</SelectItem>
                       {teams.map((team) => (
                         <SelectItem key={team.team_id} value={team.team_id}>
                           {team.name}

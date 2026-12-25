@@ -1,10 +1,14 @@
 const express = require('express');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID: uuidv4 } = require('node:crypto');
 const { Player, Team, Prediction } = require('../../models');
 const { authenticate } = require('../../middleware');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 
 const router = express.Router();
+
+// gemini-2.0-flash was shut down on 1 June 2026.
+// https://ai.google.dev/gemini-api/docs/deprecations
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 
 let genAI = null;
 if (process.env.GEMINI_API_KEY) {
@@ -24,7 +28,7 @@ router.get('/predict/:playerId', authenticate, async (req, res) => {
     }
 
     const team = await Team.findOne({ team_id: player.team_id });
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
+    const model = genAI.getGenerativeModel({ model: GEMINI_MODEL });
 
     const prompt = `You are a cricket analyst AI. Based on the following player statistics, provide a brief performance prediction for their next match.
 

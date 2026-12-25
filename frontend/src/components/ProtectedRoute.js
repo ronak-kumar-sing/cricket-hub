@@ -14,11 +14,6 @@ export const ProtectedRoute = ({ children, requiredRole = null }) => {
     }
   }, [loading]);
 
-  // If user data was passed from AuthCallback, skip auth check
-  if (location.state?.user) {
-    return children;
-  }
-
   if (loading || checking) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">

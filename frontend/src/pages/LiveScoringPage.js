@@ -22,6 +22,7 @@ import {
 } from '../components/ui/dialog';
 import { toast } from 'sonner';
 import axios from 'axios';
+import { applyDelivery, oversToBalls, suggestResult } from '../lib/cricket';
 import { io } from 'socket.io-client';
 import {
   ArrowLeft,
@@ -56,21 +57,6 @@ const formatOvers = (overs) => {
   const wholeOvers = Math.floor(overs);
   const balls = Math.round((overs - wholeOvers) * 10);
   return `${wholeOvers}.${balls}`;
-};
-
-// Helper to convert overs (e.g., 2.3) to total balls (e.g., 15)
-const oversToBalls = (overs) => {
-  if (!overs && overs !== 0) return 0;
-  const wholeOvers = Math.floor(overs);
-  const ballsInOver = Math.round((overs - wholeOvers) * 10);
-  return wholeOvers * 6 + ballsInOver;
-};
-
-// Helper to convert total balls to overs format (e.g., 15 -> 2.3)
-const ballsToOvers = (balls) => {
-  const wholeOvers = Math.floor(balls / 6);
-  const remainingBalls = balls % 6;
-  return wholeOvers + remainingBalls / 10;
 };
 
 // Add animation styles for score buttons - different animations for different actions
@@ -211,7 +197,9 @@ export default function LiveScoringPage() {
   useEffect(() => {
     const newSocket = io(API_URL, {
       transports: ['websocket', 'polling'],
-      withCredentials: true
+      withCredentials: true,
+      // The server takes the chat name from this token.
+      auth: (send) => send({ token: localStorage.getItem('auth_token') })
     });
 
     setSocket(newSocket);
@@ -243,6 +231,8 @@ export default function LiveScoringPage() {
     socket.on('viewer_count', (count) => {
       setViewerCount(count);
     });
+
+    socket.on('chat_error', ({ error }) => toast.error(error));
 
     socket.on('score_update', (matchData) => {
       // Detect what event occurred by comparing with previous match state
@@ -311,6 +301,7 @@ export default function LiveScoringPage() {
       socket.off('new_message');
       socket.off('viewer_count');
       socket.off('score_update');
+      socket.off('chat_error');
     };
   }, [socket, matchId, user]);
 
@@ -442,30 +433,19 @@ export default function LiveScoringPage() {
     const inningsData = currentInnings === 2 ? match.innings2 : match.innings1;
     if (!inningsData) return;
 
-    const newRuns = inningsData.runs + runs + extras;
-    const newWickets = inningsData.wickets + (isWicket ? 1 : 0);
-    // Only add a ball for legal deliveries (not for Wide/No Ball which have extras)
-    const ballsToAdd = extras > 0 ? 0 : 1;
-    // Use proper conversion: overs like 2.3 means 2 overs + 3 balls = 15 balls
-    const currentBalls = oversToBalls(inningsData.overs);
-    const newBalls = currentBalls + ballsToAdd;
-    const newOvers = ballsToOvers(newBalls);
-    const newExtras = inningsData.extras + extras;
+    const extra = extras > 0 ? buttonId.replace('button-', '') : null;
+    const next = applyDelivery(inningsData, { runs, isWicket, extra });
 
     setUpdating(true);
     try {
       const headers = { Authorization: `Bearer ${token}` };
-      await axios.put(
+      const { data } = await axios.put(
         `${API_URL}/api/tournament-matches/${matchId}/score`,
-        {
-          innings: currentInnings,
-          runs: newRuns,
-          wickets: newWickets,
-          overs: parseFloat(newOvers.toFixed(1)),
-          extras: newExtras
-        },
+        { innings: currentInnings, ...next },
         { headers, withCredentials: true }
       );
+      // Don't wait for the socket: the next tap must build on this score.
+      setMatch(data);
       // No toast - animations provide feedback
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Failed to update score');
@@ -496,6 +476,10 @@ export default function LiveScoringPage() {
   };
 
   const handleEndMatch = async () => {
+    if (!endMatchData.winner_id) {
+      toast.error('Please select the winner');
+      return;
+    }
     if (!endMatchData.result_summary) {
       toast.error('Please enter result summary');
       return;
@@ -535,7 +519,8 @@ export default function LiveScoringPage() {
     ? (match?.innings2?.batting_team_id === match?.team1_id ? team2 : team1)
     : (match?.innings1?.batting_team_id === match?.team1_id ? team2 : team1);
 
-  const canManage = (isManager || isAdmin);
+  const canManage = isAdmin || (isManager && tournament?.created_by === user?.user_id);
+  const isRoundRobin = tournament?.bracket_data?.type === 'round-robin';
 
   if (loading) {
     return (
@@ -571,7 +556,7 @@ export default function LiveScoringPage() {
   // Calculate target and required
   const target = innings1.runs + 1;
   const runsNeeded = target - innings2.runs;
-  const ballsRemaining = match.overs * 6 - Math.round(innings2.overs * 6);
+  const ballsRemaining = match.overs * 6 - oversToBalls(innings2.overs);
   const requiredRate = ballsRemaining > 0 ? (runsNeeded / (ballsRemaining / 6)).toFixed(2) : 0;
 
   return (
@@ -833,20 +818,7 @@ export default function LiveScoringPage() {
                         variant="destructive"
                         className="flex-1"
                         onClick={() => {
-                          // Pre-fill winner based on current scores
-                          if (innings2.runs > innings1.runs) {
-                            setEndMatchData({
-                              winner_id: innings2.batting_team_id,
-                              result_summary: `${teams[innings2.batting_team_id]?.name} won by ${10 - innings2.wickets} wickets`,
-                              man_of_match: ''
-                            });
-                          } else {
-                            setEndMatchData({
-                              winner_id: innings1.batting_team_id,
-                              result_summary: `${teams[innings1.batting_team_id]?.name} won by ${innings1.runs - innings2.runs} runs`,
-                              man_of_match: ''
-                            });
-                          }
+                          setEndMatchData({ ...suggestResult({ innings1, innings2 }, teams, isRoundRobin), man_of_match: '' });
                           setEndDialogOpen(true);
                         }}
                         disabled={updating}
@@ -898,6 +870,7 @@ export default function LiveScoringPage() {
                       value={newMessage}
                       onChange={(e) => setNewMessage(e.target.value)}
                       onKeyPress={handleKeyPress}
+                      maxLength={500}
                       className="flex-1"
                     />
                     <Button onClick={sendMessage} size="icon">
@@ -1003,7 +976,7 @@ export default function LiveScoringPage() {
                   <SelectContent>
                     <SelectItem value={match.team1_id}>{team1?.name || 'Team 1'}</SelectItem>
                     <SelectItem value={match.team2_id}>{team2?.name || 'Team 2'}</SelectItem>
-                    <SelectItem value="tie">No Result / Tie</SelectItem>
+                    {isRoundRobin && <SelectItem value="tie">No Result / Tie</SelectItem>}
                   </SelectContent>
                 </Select>
               </div>

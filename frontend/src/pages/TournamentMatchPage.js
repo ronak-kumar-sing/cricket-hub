@@ -99,6 +99,8 @@ export default function TournamentMatchPage() {
       reconnectionDelayMax: 5000,
       reconnectionAttempts: 5,
       timeout: 10000,
+      // The server takes the chat name from this token.
+      auth: (send) => send({ token: localStorage.getItem('auth_token') }),
     });
 
     newSocket.on('connect', () => {
@@ -198,7 +200,7 @@ export default function TournamentMatchPage() {
     });
 
     socket.on('chat_error', (data) => {
-      toast.error('Failed to send message');
+      toast.error(data?.error || 'Failed to send message');
     });
 
     return () => {
@@ -247,12 +249,15 @@ export default function TournamentMatchPage() {
       }
 
       if (matchRes.data.innings1) {
+        // innings2 always exists on the record, so check whether it is being played.
+        const second = matchRes.data.innings2?.status === 'in_progress';
+        const current = second ? matchRes.data.innings2 : matchRes.data.innings1;
         setScoreUpdate({
-          innings: matchRes.data.innings2 ? 2 : 1,
-          runs: matchRes.data.innings2?.runs || matchRes.data.innings1.runs,
-          wickets: matchRes.data.innings2?.wickets || matchRes.data.innings1.wickets,
-          overs: matchRes.data.innings2?.overs || matchRes.data.innings1.overs,
-          extras: matchRes.data.innings2?.extras || matchRes.data.innings1.extras
+          innings: second ? 2 : 1,
+          runs: current.runs,
+          wickets: current.wickets,
+          overs: current.overs,
+          extras: current.extras
         });
       }
     } catch (error) {
@@ -334,6 +339,10 @@ export default function TournamentMatchPage() {
   };
 
   const handleEndMatch = async () => {
+    if (!endMatchData.winner_id) {
+      toast.error('Please select the winner');
+      return;
+    }
     if (!endMatchData.result_summary) {
       toast.error('Please enter result summary');
       return;
@@ -395,7 +404,8 @@ export default function TournamentMatchPage() {
     );
   }
 
-  const canManageMatch = isAdmin || isManager;
+  const canManageMatch = isAdmin || (isManager && tournament?.created_by === user?.user_id);
+  const isRoundRobin = tournament?.bracket_data?.type === 'round-robin';
 
   // Minimized Live Score Widget
   if (isMinimized) {
@@ -717,7 +727,7 @@ export default function TournamentMatchPage() {
                         Update Score
                       </Button>
 
-                      {match.innings1 && !match.innings2 && (
+                      {match.innings1?.status === 'in_progress' && (
                         <Button variant="outline" onClick={handleSwitchInnings} disabled={updating}>
                           Switch Innings
                         </Button>
@@ -857,6 +867,7 @@ export default function TournamentMatchPage() {
                   <SelectContent>
                     <SelectItem value={match.team1_id}>{team1?.name || 'Team 1'}</SelectItem>
                     <SelectItem value={match.team2_id}>{team2?.name || 'Team 2'}</SelectItem>
+                    {isRoundRobin && <SelectItem value="tie">No Result / Tie</SelectItem>}
                   </SelectContent>
                 </Select>
               </div>

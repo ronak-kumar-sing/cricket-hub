@@ -1,7 +1,7 @@
 const express = require('express');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID: uuidv4 } = require('node:crypto');
 const { body, param, query, validationResult } = require('express-validator');
-const { User, Session } = require('../../models');
+const { User, Session, Team } = require('../../models');
 const { authenticate, requireAdmin } = require('../../middleware');
 
 const router = express.Router();
@@ -50,6 +50,11 @@ router.put('/users/:userId/role', authenticate, requireAdmin, validateUserId, va
     const result = await User.updateOne({ user_id: req.params.userId }, { $set: updateData });
     if (result.matchedCount === 0) {
       return res.status(404).json({ detail: 'User not found' });
+    }
+    // Permissions are checked against the team's manager_id, so assigning a
+    // manager to a team has to set it.
+    if (role === 'manager' && team_id) {
+      await Team.updateOne({ team_id: String(team_id) }, { $set: { manager_id: req.params.userId } });
     }
     res.json({ message: 'User role updated successfully' });
   } catch (error) {

@@ -1,23 +1,28 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID: uuidv4 } = require('node:crypto');
 const { body, validationResult } = require('express-validator');
 const { User, Session } = require('../../models');
 const { authenticate, generateToken } = require('../../middleware');
+const { canonicalEmail, findUserByEmail } = require('../../lib/email');
+const google = require('../../lib/google');
 
 const router = express.Router();
 
+// Admin is never self-assigned. See scripts/make-admin.js.
+const SELF_ASSIGNABLE_ROLES = ['spectator', 'manager'];
+
 // Validation middleware
 const validateRegister = [
-  body('email').isEmail().withMessage('Invalid email address').normalizeEmail(),
-  body('password').isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
+  body('email').trim().isEmail().withMessage('Invalid email address'),
+  body('password').isString().isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
   body('name').trim().notEmpty().withMessage('Name is required'),
-  body('role').optional().isIn(['admin', 'manager', 'spectator']).withMessage('Invalid role')
+  body('role').optional().isIn(SELF_ASSIGNABLE_ROLES).withMessage('Role must be spectator or manager')
 ];
 
 const validateLogin = [
-  body('email').isEmail().withMessage('Invalid email address').normalizeEmail(),
-  body('password').notEmpty().withMessage('Password is required')
+  body('email').trim().isEmail().withMessage('Invalid email address'),
+  body('password').isString().notEmpty().withMessage('Password is required')
 ];
 
 // Middleware to handle validation errors
@@ -32,12 +37,10 @@ const handleValidationErrors = (req, res, next) => {
 // Register
 router.post('/register', validateRegister, handleValidationErrors, async (req, res) => {
   try {
-    const { email, password, name, role = 'spectator' } = req.body;
+    const { password, name, role: userRole = 'spectator' } = req.body;
+    const email = canonicalEmail(req.body.email);
 
-    const validRoles = ['admin', 'manager', 'spectator'];
-    const userRole = validRoles.includes(role) ? role : 'spectator';
-
-    const existing = await User.findOne({ email });
+    const existing = await findUserByEmail(email);
     if (existing) {
       return res.status(400).json({ detail: 'Email already registered' });
     }
@@ -63,6 +66,9 @@ router.post('/register', validateRegister, handleValidationErrors, async (req, r
       user: { user_id, email, name, role: userRole, picture: null, team_id: null }
     });
   } catch (error) {
+    if (error.code === 11000) {
+      return res.status(400).json({ detail: 'Email already registered' });
+    }
     console.error('Register error:', error);
     res.status(500).json({ detail: 'Registration failed' });
   }
@@ -71,9 +77,10 @@ router.post('/register', validateRegister, handleValidationErrors, async (req, r
 // Login
 router.post('/login', validateLogin, handleValidationErrors, async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { password } = req.body;
+    const email = canonicalEmail(req.body.email);
 
-    const user = await User.findOne({ email });
+    const user = await findUserByEmail(email, { anyProvider: true });
     if (!user) {
       return res.status(401).json({ detail: 'Invalid credentials' });
     }
@@ -108,12 +115,11 @@ router.post('/google/callback', async (req, res) => {
   try {
     const { id_token } = req.body;
 
-    // Decode JWT and extract user info
-    const decoded = JSON.parse(Buffer.from(id_token.split('.')[1], 'base64').toString());
+    const claims = await google.verifyGoogleIdToken(id_token);
+    const email = canonicalEmail(claims.email);
+    const { name = email, picture } = claims;
 
-    const { email, name, picture } = decoded;
-
-    let user = await User.findOne({ email });
+    let user = await findUserByEmail(email);
 
     if (user) {
       if (picture && user.picture !== picture) {
@@ -148,8 +154,12 @@ router.post('/google/callback', async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Google OAuth error:', error);
-    res.status(401).json({ detail: 'Google OAuth failed' });
+    if (error.code === 'NOT_CONFIGURED') {
+      console.error('Google sign-in is not configured:', error.message);
+      return res.status(503).json({ detail: 'Google sign-in is not configured on the server' });
+    }
+    console.error('Google OAuth error:', error.message);
+    res.status(401).json({ detail: 'Google sign-in failed' });
   }
 });
 

@@ -1,11 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
-import { Separator } from '../components/ui/separator';
+import GoogleSignInButton from '../components/GoogleSignInButton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { toast } from 'sonner';
 import { Trophy, Mail, Lock, User, Loader2 } from 'lucide-react';
@@ -19,26 +19,6 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const { register, handleGoogleCallback } = useAuth();
   const navigate = useNavigate();
-
-  useEffect(() => {
-    // Initialize Google Sign-In button
-    if (window.google && handleGoogleCallback) {
-      window.google.accounts.id.initialize({
-        client_id: process.env.REACT_APP_GOOGLE_CLIENT_ID,
-        callback: handleGoogleCallback
-      });
-
-      window.google.accounts.id.renderButton(
-        document.getElementById('google-signin-button'),
-        {
-          theme: 'outline',
-          size: 'large',
-          width: 400,
-          text: 'signup_with'
-        }
-      );
-    }
-  }, [handleGoogleCallback]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -95,15 +75,11 @@ export default function RegisterPage() {
             <CardDescription>Join the cricket community today</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
-            {/* Google Login */}
-            <div id="google-signin-button" className="w-full flex justify-center"></div>
-
-            <div className="relative">
-              <Separator />
-              <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-surface px-2 text-xs text-muted-foreground">
-                or register with email
-              </span>
-            </div>
+            <GoogleSignInButton
+              onCredential={handleGoogleCallback}
+              text="signup_with"
+              dividerLabel="or register with email"
+            />
 
             {/* Register Form */}
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -149,7 +125,6 @@ export default function RegisterPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="spectator">Spectator</SelectItem>
-                    <SelectItem value="player">Player</SelectItem>
                     <SelectItem value="manager">Team Manager</SelectItem>
                   </SelectContent>
                 </Select>
