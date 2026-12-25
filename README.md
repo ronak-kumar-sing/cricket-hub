@@ -1,268 +1,104 @@
-<div align="center">
+# Cricket Hub
 
-# 🏏 Cricket Hub – Cricket League Management System
+Run a local cricket league in the browser: teams and players, knockout or round-robin fixtures, ball-by-ball live scoring that updates for every viewer, match chat, and a points table with net run rate.
 
-End-to-end web app to manage cricket leagues: tournaments, teams, players, live scoring, real‑time chat, and AI‑powered insights.
+**Demo:** https://cricket-hub-y63h.vercel.app (the API is on a free host, so the first request can take a minute to wake it)
 
-</div>
+| Live scoring | Fixtures |
+| --- | --- |
+| ![Live scoring screen with quick score buttons and match chat](docs/screenshots/live-scoring.png) | ![Round-robin fixtures with completed and live matches](docs/screenshots/fixtures.png) |
 
----
+| Standings | Spectator on a phone |
+| --- | --- |
+| ![Points table with net run rate](docs/screenshots/standings.png) | <img src="docs/screenshots/match-mobile.png" alt="Live match and chat on a phone" width="240"> |
 
-## 1. What This Project Is
+*Screenshots use made-up demo data.*
 
-Cricket Hub is a full‑stack web application that helps you **run and experience a complete cricket league online**.
+## Features
 
-It covers everything from:
+- **Roles.** Spectators watch and chat. Managers run their own teams and tournaments. Admins manage everything.
+- **Fixtures.** Knockout (byes are given when the team count is not a power of two) and round robin. Winners advance automatically. The champion is recorded unless a round robin ends level on points.
+- **Live scoring.** Runs, wickets, wides, no balls and byes, pushed to viewers over Socket.IO.
+- **Chat.** One room per match. Anyone can read it and signed-in users can post.
+- **Stats.** Points table with net run rate, and batting and bowling leaderboards built from player career stats.
+- **AI predictions (optional).** A short Gemini forecast from a player's stats.
 
-- Creating tournaments and teams
-- Managing players and detailed statistics
-- Scheduling and running matches
-- Showing **live scores** to spectators
-- Enabling **YouTube‑style live chat** on match pages
-- Generating **AI‑based performance predictions** for players and matches
+## How it works
 
-This README is written to help you **present the project clearly** in a video (YouTube/LinkedIn) or in an interview, focusing on **what** it does and **how** it works, without going deep into code.
+```
+React (CRA) ── REST ──> Express ──> MongoDB
+      └────── Socket.IO ──┘  └──> Gemini (optional)
+```
 
----
+Some decisions worth reading the code for:
 
-## 2. Who Uses It & Main Roles
+- **The server never trusts the client for identity or results.** Google ID tokens are verified against Google's keys ([lib/google.js](backend/lib/google.js)), admin cannot be chosen at sign-up, request bodies are filtered through allow-lists, and chat names come from the socket's token ([socket.js](backend/socket.js)).
+- **A result is counted once.** Ending a match claims it with a single conditional update, so a double click or two scorers cannot award points twice. Generating fixtures works the same way ([matches.js](backend/api/routes/matches.js), [tournaments.js](backend/api/routes/tournaments.js)).
+- **Cricket overs are not decimals.** `4.3` means 27 balls. Both the [scoring buttons](frontend/src/lib/cricket.js) and the [net run rate](backend/lib/nrr.js) convert to balls before doing arithmetic.
 
-The app is built around three main roles:
+## Run it locally
 
-- **Spectator**
-  - Create an account and log in
-  - Browse teams, players, tournaments, and upcoming fixtures
-  - Open a live match and see **ball‑by‑ball score updates**
-  - Participate in a **live chat** alongside the match
-  - View **leaderboards** and detailed statistics
+You need Node 22 or newer and MongoDB (for example `docker run -d -p 27017:27017 mongo:7`).
 
-- **Team Manager**
-  - Everything a Spectator can do, plus:
-  - Create and manage **teams** (name, colors, home ground, logo)
-  - Add and edit **players** with full batting/bowling stats
-  - Create **tournaments** and generate schedules (e.g. round‑robin)
-  - Start matches, update scores, switch innings, and end matches
+```bash
+git clone https://github.com/ronak-kumar-sing/cricket-hub.git
+cd cricket-hub
 
-- **Admin**
-  - Full system control
-  - Manage all **users** and assign roles
-  - Create or delete any **team / player / tournament / match**
-  - Seed the system with sample data for demos
+# API on http://localhost:8001
+cd backend
+cp .env.example .env      # then set JWT_SECRET
+npm ci
+npm run dev
+```
 
-When you present the project, you can walk through the app from each role’s perspective.
+```bash
+# Web app on http://localhost:3000, in a second terminal
+cd cricket-hub/frontend
+cp .env.example .env
+npm ci
+npm run dev
+```
 
----
+Check it: open http://localhost:8001/api/health, then register at http://localhost:3000 as a **Team Manager**, create two teams and a tournament, generate the fixtures and start a match.
 
-## 3. High‑Level Features
+To make an account an admin (this needs database access on purpose):
 
-### 3.1 Authentication & Security
+```bash
+cd backend
+npm run make-admin -- you@example.com
+```
 
-- Email/password login and registration using **JWT‑based auth**
-- Optional **Google OAuth** login (via Emergent Auth)
-- **Role‑based access control** so different users see different options
+## Settings
 
-### 3.2 Team & Player Management
+| Variable | Where | Required | Purpose |
+| --- | --- | --- | --- |
+| `MONGO_URL` | backend | yes | MongoDB connection string, without a database name |
+| `JWT_SECRET` | backend | yes | Signs login tokens. The server will not start without it |
+| `DB_NAME`, `PORT`, `JWT_EXPIRATION` | backend | no | Default to `cricket_league`, `8001`, `24h` |
+| `FRONTEND_URL` | backend | no | Extra origin allowed by CORS |
+| `GOOGLE_CLIENT_ID` | backend | for Google sign-in | Same value as the frontend's |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | backend | for AI predictions | Model defaults to `gemini-3.5-flash-lite` |
+| `REACT_APP_BACKEND_URL` | frontend | yes | API address, no trailing slash |
+| `REACT_APP_GOOGLE_CLIENT_ID` | frontend | no | Shows the Google button |
 
-- Create, edit, and delete **teams** with branding (colors, logo, home ground)
-- Assign managers to teams
-- Create **player profiles** with:
-  - Batting stats: matches, runs, balls, fours, sixes, 50s, 100s, highest score
-  - Bowling stats: wickets, overs, runs conceded, best figures
-  - Fielding stats: catches, stumpings, run outs
-- Use these stats later for **leaderboards and predictions**
+## Tests
 
-### 3.3 Tournament & Match Management
+```bash
+cd backend && npm test                            # needs MongoDB on localhost, or set MONGO_TEST_URL
+cd frontend && npm test -- --watchAll=false
+```
 
-- Create tournaments with settings like:
-  - Format (knockout / round‑robin / group + knockout)
-  - Overs per innings
-  - Start/end dates and venues
-- Add teams to a tournament and **auto‑generate a match schedule** (round‑robin)
-- Manage the full **match lifecycle**:
-  - Schedule matches
-  - Start a match and record the toss (who bats/bowls first)
-  - Update scores and switch innings
-  - End the match and store final result
+The backend tests start the real server against a throwaway database and cover permissions, sign-in, scoring rules, both tournament formats and the socket events. CI runs both suites on every pull request.
 
-### 3.4 Live Match Centre
+## Deployment
 
-- Dedicated match detail page showing:
-  - Current score, wickets, overs
-  - Both innings summaries
-  - Match status (upcoming, live, completed)
-- **Live score updates** are pushed to all connected viewers in real time using **Socket.IO**.
+The web app runs on Vercel (root directory `frontend`) and the API on Render (root directory `backend`, see [render.yaml](backend/render.yaml)), with MongoDB Atlas. Set the variables above in each dashboard.
 
-### 3.5 Live Chat (YouTube‑Style)
+## Known limitations
 
-- Each match has its own **chat room**
-- Users join automatically when they open a match
-- Messages appear instantly for everyone watching that match
-- Viewer count shows how many people are currently watching
-- Recent messages are loaded when someone joins
+- Email addresses are not verified at sign-up, and there is no password reset or login rate limit.
+- Match results do not update player career stats, and there is no screen to edit them. Team managers can set them with `PUT /api/players/:id`.
+- Scoring is manual per ball: there is no ball-by-ball history or undo.
+- "Group + knockout" tournaments are not implemented.
 
-This makes the experience feel like a real live stream with chat, but for a custom cricket league.
-
-### 3.6 AI‑Powered Predictions (Gemini)
-
-- Integrates **Google Gemini** (Generative AI) to provide:
-  - **Player performance predictions** (e.g., expected runs, wickets)
-  - **Match outcome insights** based on teams and previous stats
-- Uses stored historical statistics as context to generate predictions
-- Requires a `GEMINI_API_KEY` to be set in the backend environment
-
-### 3.7 Stats & Leaderboards
-
-- **League standings** built from match results
-- **Top batters** leaderboard (based on runs, strike rate, etc.)
-- **Top bowlers** leaderboard (based on wickets, economy rate, etc.)
-- All driven by the same structured data model used across the app
-
----
-
-## 4. How It Works – End‑to‑End Flow
-
-This section is ideal to **explain in your video**. You can turn it into a story:
-
-1. **User Onboarding**
-	- A user visits the site and **creates an account** or logs in.
-	- The backend validates credentials and issues a **JWT token**, which the frontend stores and sends with each request.
-
-2. **Admin Sets Up the League**
-	- The Admin logs in and can **seed initial data**: teams, players, and example tournaments.
-	- They can also manage users (promote to manager, etc.).
-
-3. **Manager Creates a Team & Tournament**
-	- A Manager logs in and creates a **team** with custom colors, logo, and home ground.
-	- They add **players** to the team and fill in base stats.
-	- The Manager creates a **tournament**, selects teams, and lets the system **generate the schedule** (e.g., round‑robin fixtures).
-
-4. **Running a Match**
-	- On the tournament dashboard, the Manager picks a **scheduled match** and starts it.
-	- They record the **toss winner** and who bats first.
-	- As the match progresses, the Manager updates scores (runs, wickets, overs, etc.).
-	- Every update is saved to MongoDB and **broadcast** via Socket.IO so all connected clients see the score change instantly.
-
-5. **Spectator Experience**
-	- A Spectator logs in, goes to the **Matches** or **Live** page, and opens a match.
-	- The match page shows live score, basic match info, and a **chat panel**.
-	- When they open the page, the frontend connects to Socket.IO, joins the match room, and starts receiving **live `score_update` events**.
-	- They can send chat messages, which are instantly broadcast to everyone watching that match.
-
-6. **AI Predictions**
-	- On certain player or match views, the frontend calls the AI endpoint.
-	- The backend fetches the player’s or teams’ stats from MongoDB, builds a prompt, and calls **Gemini**.
-	- The AI returns a human‑readable prediction (e.g., “Expected to score 40–60 runs”), which is displayed in the UI.
-
-7. **After the Match**
-	- Once a match is ended, standings and leaderboards are updated.
-	- Tournament status and winner information are stored.
-	- Historical data can then be used for future AI predictions and statistics views.
-
----
-
-## 5. High‑Level Architecture
-
-- **Frontend** (React + Tailwind + shadcn/ui)
-  - SPA with pages for landing, login/register, dashboard, live scoring, leaderboards, admin, etc.
-  - Communicates with the backend via **REST APIs** using Axios.
-  - Maintains auth state in an **AuthContext**.
-  - Uses a **SocketContext** to manage the WebSocket (Socket.IO) connection.
-
-- **Backend** (Node.js + Express + MongoDB + Socket.IO)
-  - Exposes REST endpoints under `/api` for auth, teams, players, tournaments, matches, stats, chat, admin, and AI.
-  - Stores data in **MongoDB** using Mongoose models.
-  - Handles authentication and **role‑based authorization** via middleware.
-  - Integrates **Socket.IO** for real‑time features like live scores and chat.
-  - Optionally calls **Google Gemini** for AI features.
-
-- **Database** (MongoDB)
-  - Stores all entities: `users`, `teams`, `players`, `tournaments`, `tournamentmatches`, `chatmessages`, `predictions`, etc.
-  - Designed so stats can be easily aggregated for leaderboards and AI prompts.
-
-When presenting, you can summarize this as:
-
-> “React frontend talks to an Express + MongoDB backend over REST, and Socket.IO handles all the real‑time updates for scores and chat. AI is plugged in via Google Gemini for predictions.”
-
----
-
-## 6. Tech Stack (Short Version)
-
-- **Frontend:** React, React Router, Tailwind CSS, shadcn/ui, Axios, Socket.IO client
-- **Backend:** Node.js, Express.js, MongoDB (Mongoose), Socket.IO, JWT, bcrypt, Google Gemini API
-- **Infrastructure:** Can run locally (Node + MongoDB) or be deployed to services like Render (backend) and Vercel/Netlify (frontend)
-
----
-
-## 7. Running the Project Locally (High‑Level)
-
-This section is **optional to show in your video**, but useful if someone wants to try the app.
-
-1. **Clone the repo**
-	```bash
-	git clone <your‑repo‑url>
-	cd cricket-hub
-	```
-
-2. **Start the backend**
-	```bash
-	cd backend
-	npm install
-	# create a .env file based on the examples in the docs
-	npm run dev
-	```
-
-3. **Start the frontend**
-	```bash
-	cd ../frontend
-	npm install
-	npm start
-	```
-
-4. Open the app at `http://localhost:3000` and log in using the seeded admin/manager accounts (see backend docs for default credentials).
-
-For more detailed setup, see the backend documentation inside the `backend/DOC` folder.
-
----
-
-## 8. How to Present This Project in a Video
-
-You can structure your video like this:
-
-1. **Intro (30–60 seconds)**
-	- Who you are and what Cricket Hub is.
-	- One‑line problem statement: “Managing local cricket leagues is usually done in spreadsheets and WhatsApp. I built a full web app to manage everything in one place.”
-
-2. **High‑Level Features (1–2 minutes)**
-	- Briefly show: dashboard → tournaments → teams → players → live match → chat → leaderboards → AI prediction.
-
-3. **Walkthrough by Role (2–4 minutes)**
-	- Show how a **Manager** sets up a tournament and starts a match.
-	- Switch to a **Spectator** view: open live match, watch score updates, send chat messages.
-	- Mention that **Admin** can manage users and data.
-
-4. **How It Works (1–2 minutes)**
-	- Very briefly talk through the architecture:
-	  - React frontend
-	  - Node/Express backend
-	  - MongoDB
-	  - Socket.IO for real time
-	  - Gemini for AI predictions
-
-5. **Wrap‑Up (30–60 seconds)**
-	- Summarize what you learned: real‑time systems, auth, role‑based access, integrating AI.
-	- Invite viewers to connect on LinkedIn or check the repo.
-
----
-
-## 9. Possible Future Improvements
-
-- Link player profiles with actual user accounts
-- Add ball‑by‑ball commentary and richer scorecards
-- Add push notifications (e.g., “match starting”, “wicket!”)
-- Support player transfers between teams
-- Export statistics to CSV/PDF for league organizers
-
----
-
-By using this README as your script, you can confidently explain **what** the project does, **who** it is for, and **how** it works at a high level—without needing to go deep into implementation details.
-
+API routes and socket events are listed in [backend/README.md](backend/README.md). The original coursework requirements are in [SRS_DOCUMENTATION.md](SRS_DOCUMENTATION.md).
