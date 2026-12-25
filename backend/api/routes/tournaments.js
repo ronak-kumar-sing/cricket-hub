@@ -1,8 +1,11 @@
 const express = require('express');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID: uuidv4 } = require('node:crypto');
 const { body, param, validationResult } = require('express-validator');
 const { Tournament, TournamentMatch, Team } = require('../../models');
 const { authenticate, requireManagerOrAdmin } = require('../../middleware');
+const { canManageTournament, pick } = require('../../lib/access');
+const { knockoutFixtures, roundRobinFixtures } = require('../../lib/bracket');
+const { sendError } = require('../../lib/errors');
 
 const router = express.Router();
 
@@ -30,6 +33,35 @@ const handleValidationErrors = (req, res, next) => {
     return res.status(400).json({ errors: errors.array() });
   }
   next();
+};
+
+// Load the tournament and stop unless this user created it (or is an admin).
+const loadOwnTournament = async (req, res, next) => {
+  try {
+    const tournament = await Tournament.findOne({ tournament_id: req.params.tournamentId });
+    if (!tournament) {
+      return res.status(404).json({ detail: 'Tournament not found' });
+    }
+    if (!canManageTournament(req.user, tournament)) {
+      return res.status(403).json({ detail: 'You can only change your own tournaments' });
+    }
+    req.tournament = tournament;
+    next();
+  } catch (error) {
+    sendError(res, error, 'Failed to load tournament');
+  }
+};
+
+const canEdit = [authenticate, requireManagerOrAdmin, loadOwnTournament];
+
+// Fisher-Yates: every draw is equally likely.
+const shuffle = (items) => {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
 };
 
 // Broadcast function (to be imported from socket handlers)
@@ -106,46 +138,40 @@ router.post('/', authenticate, requireManagerOrAdmin, validateCreateTournament, 
     await tournament.save();
     res.json(tournament.toObject({ versionKey: false }));
   } catch (error) {
-    console.error('Create tournament error:', error);
-    res.status(500).json({ detail: 'Failed to create tournament' });
+    sendError(res, error, 'Failed to create tournament');
   }
 });
 
 // Update tournament
-router.put('/:tournamentId', authenticate, requireManagerOrAdmin, async (req, res) => {
+router.put('/:tournamentId', canEdit, async (req, res) => {
   try {
-    const tournament = await Tournament.findOne({ tournament_id: req.params.tournamentId });
-    if (!tournament) {
-      return res.status(404).json({ detail: 'Tournament not found' });
-    }
-
-    if (req.user.role === 'manager' && tournament.created_by !== req.user.user_id) {
-      return res.status(403).json({ detail: 'Not authorized' });
-    }
+    const fields = ['name', 'venue', 'overs', 'start_date', 'end_date', 'match_interval_hours'];
+    // The format decides the fixtures, so it is fixed once they exist.
+    if (req.tournament.status === 'draft') fields.push('format', 'sport_type');
 
     const updated = await Tournament.findOneAndUpdate(
       { tournament_id: req.params.tournamentId },
-      { $set: req.body },
-      { new: true }
+      { $set: pick(req.body, fields) },
+      { returnDocument: 'after', runValidators: true }
     ).select('-_id -__v');
 
     res.json(updated);
   } catch (error) {
-    res.status(500).json({ detail: 'Failed to update tournament' });
+    sendError(res, error, 'Failed to update tournament');
   }
 });
 
 // Add team to tournament
-router.post('/:tournamentId/teams', authenticate, requireManagerOrAdmin, validateTournamentId, validateAddTeam, handleValidationErrors, async (req, res) => {
+router.post('/:tournamentId/teams', canEdit, validateAddTeam, handleValidationErrors, async (req, res) => {
   try {
     const { team_id } = req.body;
-    const tournament = await Tournament.findOne({ tournament_id: req.params.tournamentId });
+    const { tournament } = req;
 
-    if (!tournament) {
-      return res.status(404).json({ detail: 'Tournament not found' });
-    }
     if (tournament.status !== 'draft') {
       return res.status(400).json({ detail: 'Cannot modify non-draft tournament' });
+    }
+    if (!(await Team.exists({ team_id }))) {
+      return res.status(404).json({ detail: 'Team not found' });
     }
 
     if (!tournament.teams.includes(team_id)) {
@@ -155,18 +181,15 @@ router.post('/:tournamentId/teams', authenticate, requireManagerOrAdmin, validat
 
     res.json(tournament.toObject({ versionKey: false }));
   } catch (error) {
-    res.status(500).json({ detail: 'Failed to add team' });
+    sendError(res, error, 'Failed to add team');
   }
 });
 
 // Remove team from tournament
-router.delete('/:tournamentId/teams/:teamId', authenticate, requireManagerOrAdmin, async (req, res) => {
+router.delete('/:tournamentId/teams/:teamId', canEdit, async (req, res) => {
   try {
-    const tournament = await Tournament.findOne({ tournament_id: req.params.tournamentId });
+    const { tournament } = req;
 
-    if (!tournament) {
-      return res.status(404).json({ detail: 'Tournament not found' });
-    }
     if (tournament.status !== 'draft') {
       return res.status(400).json({ detail: 'Cannot modify non-draft tournament' });
     }
@@ -176,88 +199,59 @@ router.delete('/:tournamentId/teams/:teamId', authenticate, requireManagerOrAdmi
 
     res.json(tournament.toObject({ versionKey: false }));
   } catch (error) {
-    res.status(500).json({ detail: 'Failed to remove team' });
+    sendError(res, error, 'Failed to remove team');
   }
 });
 
 // Generate bracket and start tournament
-router.post('/:tournamentId/generate-bracket', authenticate, requireManagerOrAdmin, validateTournamentId, handleValidationErrors, async (req, res) => {
+router.post('/:tournamentId/generate-bracket', canEdit, async (req, res) => {
   try {
-    const tournament = await Tournament.findOne({ tournament_id: req.params.tournamentId });
+    const { tournament } = req;
+    const teams = [...new Set(tournament.teams)];
 
-    if (!tournament) {
-      return res.status(404).json({ detail: 'Tournament not found' });
+    if (tournament.status !== 'draft') {
+      return res.status(400).json({ detail: 'Fixtures have already been generated' });
     }
-    if (tournament.teams.length < 2) {
+    if (teams.length < 2) {
       return res.status(400).json({ detail: 'Need at least 2 teams' });
     }
-
-    const numTeams = tournament.teams.length;
-    const rounds = Math.ceil(Math.log2(numTeams));
-    const bracketSize = Math.pow(2, rounds);
-
-    const shuffledTeams = [...tournament.teams].sort(() => Math.random() - 0.5);
-
-    while (shuffledTeams.length < bracketSize) {
-      shuffledTeams.push(null);
+    if (tournament.format === 'group-knockout') {
+      return res.status(400).json({ detail: 'Group + knockout is not supported yet. Use knockout or round robin.' });
     }
 
-    const bracket = {
-      rounds,
-      bracket_size: bracketSize,
-      teams: shuffledTeams
-    };
+    const type = tournament.format === 'round-robin' ? 'round-robin' : 'knockout';
+    const draw = shuffle(teams);
+    const fixtures = type === 'round-robin' ? roundRobinFixtures(draw) : knockoutFixtures(draw);
+    const bracket = { type, rounds: Math.max(...fixtures.map(f => f.round)), teams: draw };
 
-    const matches = [];
-    const startDate = tournament.start_date || new Date();
-    let matchDate = new Date(startDate);
-
-    for (let i = 0; i < bracketSize / 2; i++) {
-      const team1 = shuffledTeams[i * 2];
-      const team2 = shuffledTeams[i * 2 + 1];
-
-      matches.push({
-        match_id: `match_${uuidv4().slice(0, 8)}`,
-        tournament_id: tournament.tournament_id,
-        team1_id: team1,
-        team2_id: team2,
-        round: 1,
-        match_number: i + 1,
-        scheduled_time: new Date(matchDate),
-        status: team1 && team2 ? 'scheduled' : 'pending',
-        created_at: new Date()
-      });
-
-      matchDate = new Date(matchDate.getTime() + tournament.match_interval_hours * 60 * 60 * 1000);
+    // Leave draft in one step so two requests cannot both create fixtures.
+    const claimed = await Tournament.updateOne(
+      { tournament_id: tournament.tournament_id, status: 'draft' },
+      { $set: { status: 'upcoming', bracket_data: bracket } }
+    );
+    if (claimed.modifiedCount === 0) {
+      return res.status(400).json({ detail: 'Fixtures have already been generated' });
     }
 
-    for (let round = 2; round <= rounds; round++) {
-      const matchesInRound = bracketSize / Math.pow(2, round);
-      for (let i = 0; i < matchesInRound; i++) {
-        matches.push({
-          match_id: `match_${uuidv4().slice(0, 8)}`,
-          tournament_id: tournament.tournament_id,
-          team1_id: null,
-          team2_id: null,
-          round,
-          match_number: i + 1,
-          scheduled_time: new Date(matchDate),
-          status: 'pending',
-          created_at: new Date()
-        });
+    const start = (tournament.start_date || new Date()).getTime();
+    const gap = tournament.match_interval_hours * 60 * 60 * 1000;
 
-        matchDate = new Date(matchDate.getTime() + tournament.match_interval_hours * 60 * 60 * 1000);
-      }
-    }
+    const matches = fixtures.map(({ bye, ...fixture }, index) => ({
+      ...fixture,
+      match_id: `match_${uuidv4().slice(0, 8)}`,
+      tournament_id: tournament.tournament_id,
+      overs: tournament.overs,
+      venue: tournament.venue,
+      match_date: new Date(start + index * gap),
+      status: bye ? 'completed' : fixture.team1_id && fixture.team2_id ? 'scheduled' : 'pending',
+      ...(bye && { winner_id: fixture.team1_id, result_summary: 'Bye' })
+    }));
 
     await TournamentMatch.insertMany(matches);
 
-    tournament.bracket_data = bracket;
-    tournament.status = 'upcoming';
-    await tournament.save();
-
     if (broadcastTournamentUpdate) {
-      broadcastTournamentUpdate(tournament.tournament_id, { type: 'bracket_generated', tournament });
+      const updated = await Tournament.findOne({ tournament_id: tournament.tournament_id }).select('-_id -__v');
+      broadcastTournamentUpdate(tournament.tournament_id, { type: 'bracket_generated', tournament: updated });
     }
 
     res.json({
@@ -266,8 +260,7 @@ router.post('/:tournamentId/generate-bracket', authenticate, requireManagerOrAdm
       matches_created: matches.length
     });
   } catch (error) {
-    console.error('Generate bracket error:', error);
-    res.status(500).json({ detail: 'Failed to generate bracket' });
+    sendError(res, error, 'Failed to generate bracket');
   }
 });
 
